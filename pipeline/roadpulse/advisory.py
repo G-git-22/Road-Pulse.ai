@@ -1,0 +1,98 @@
+"""CTF 4 - Preventive Advisory Engine.
+
+Inputs: ``risk-episodes`` (keyed by episode_id) and ``validated`` live vehicle positions (keyed by asset_id).
+Output: ``advisories`` keyed by asset_id.
+Route data is unavailable, so these are proximity-based *potential* hazard advisories,
+not guaranteed route-specific warnings. Notification delivery is out of scope.
+"""
+from .common import RULE_VERSION, angle_diff, bearing_deg, cfg, haversine_m, iso, r, stable_id
+
+RADIUS_M = cfg('ADVISORY_RADIUS_METRES', 1500.0)
+FRESH_S = cfg('ADVISORY_LOCATION_FRESH_SECONDS', 15.0)
+MOVING_KMH = cfg('ADVISORY_MOVING_SPEED_KMH', 5.0)
+MAX_BEARING_DEG = cfg('ADVISORY_MAX_RELATIVE_BEARING_DEG', 60.0)
+MIN_CLOSING_M = cfg('ADVISORY_MIN_CLOSING_METRES', 1.0)
+COOLDOWN_S = cfg('ADVISORY_COOLDOWN_SECONDS', 600.0)
+EPISODE_TTL_S = cfg('ADVISORY_EPISODE_TTL_SECONDS', 300.0)
+VEHICLE_TTL_S = cfg('ADVISORY_VEHICLE_TTL_SECONDS', 120.0)
+
+
+def process(event, state, now, meta=None):
+    vehicles = state.setdefault('veh', {})
+    episodes = state.setdefault('eps', {})
+    if event.get('event_type') == 'risk_episode':
+        eid = event['episode_id']
+        if event['status'] == 'ELEVATED' and event['location']['latitude'] is not None:
+            episodes[eid] = {'lat': event['location']['latitude'], 'lon': event['location']['longitude'],
+                             'seen': now, 'record': {k: event[k] for k in (
+                                 'episode_id', 'status', 'severity', 'evidence_level', 'risk_score',
+                                 'anomaly_types', 'risk_attribution', 'unique_affected_vehicles',
+                                 'total_observed_vehicles', 'affected_ratio', 'geo_cell_id', 'location',
+                                 'contributing_assets', 'explanation')}}
+            return [x for asset in list(vehicles) for x in _check(asset, eid, state, now)]
+        episodes.pop(eid, None)  # WATCH / STALE / NORMAL: no longer an advisory trigger
+        return []
+
+    rp = event['roadpulse']
+    asset = event['asset_id']
+    v = vehicles.setdefault(asset, {'dist': {}})
+    if v.get('t') is not None and rp['event_time'] <= v['t']:
+        return []  # older or duplicate position
+    v.update(t=rp['event_time'], seen=now, ts=event['timestamp'], lat=event['location']['latitude'],
+             lon=event['location']['longitude'], speed=event['speed_kmh'],
+             heading=rp['heading_deg'] if rp['heading_deg'] is not None else v.get('heading'),
+             heading_t=rp['event_time'] if rp['heading_deg'] is not None else v.get('heading_t'))
+    return [x for eid in list(episodes) for x in _check(asset, eid, state, now)]
+
+
+def _check(asset, eid, state, now):
+    v, ep = state['veh'][asset], state['eps'][eid]
+    dist = haversine_m(v['lat'], v['lon'], ep['lat'], ep['lon'])
+    prev = v['dist'].get(eid)
+    v['dist'][eid] = [dist, v['t']]
+    if asset in ep['record'].get('contributing_assets', []):
+        return []
+    fresh = now - v['t'] <= FRESH_S
+    moving = v['speed'] >= MOVING_KMH
+    if not (fresh and moving and dist <= RADIUS_M):
+        return []
+    closing = prev is not None and prev[1] < v['t'] and prev[0] - dist >= MIN_CLOSING_M
+    to_hazard = bearing_deg(v['lat'], v['lon'], ep['lat'], ep['lon'])
+    rel = angle_diff(v['heading'], to_hazard) if v.get('heading') is not None else None
+    heading_ok = rel is None or rel <= MAX_BEARING_DEG
+    if not (closing and heading_ok):
+        return []
+    sent = state.setdefault('sent', {})
+    key = f'{asset}|{eid}'
+    if key in sent and now - sent[key] < COOLDOWN_S:
+        return []
+    sent[key] = now
+    eta = dist / (v['speed'] / 3.6)
+    rec = ep['record']
+    return [('advisories', asset, {
+        'schema_version': '1.0', 'event_type': 'hazard_advisory',
+        'advisory_id': stable_id(asset, eid, int(now // COOLDOWN_S)),
+        'advisory_type': 'PROXIMITY_POTENTIAL_HAZARD',
+        'note': 'Proximity-based potential hazard advisory; no route data, not a route-specific warning.',
+        'asset_id': asset, 'episode_id': eid, 'timestamp': v['ts'], 'issued_at': iso(now),
+        'vehicle': {'location': {'latitude': v['lat'], 'longitude': v['lon']}, 'speed_kmh': v['speed'],
+                    'heading_deg': r(v.get('heading'), 2), 'heading_known': v.get('heading') is not None},
+        'hazard': rec,
+        'distance_m': r(dist, 1), 'previous_distance_m': r(prev[0], 1), 'closing_m': r(prev[0] - dist, 1),
+        'bearing_to_hazard_deg': r(to_hazard, 2), 'relative_bearing_deg': r(rel, 2),
+        'eta_seconds': r(eta, 1),
+        'criteria': {'episode_status': 'ELEVATED', 'radius_m': RADIUS_M, 'location_fresh_s': FRESH_S,
+                     'max_relative_bearing_deg': MAX_BEARING_DEG, 'cooldown_s': COOLDOWN_S,
+                     'moving_kmh': MOVING_KMH},
+        'rule_version': RULE_VERSION})]
+
+
+def tick(state, now):
+    for eid in [e for e, ep in state.get('eps', {}).items() if now - ep['seen'] > EPISODE_TTL_S]:
+        del state['eps'][eid]
+    for asset in [a for a, v in state.get('veh', {}).items() if now - v.get('seen', 0) > VEHICLE_TTL_S]:
+        del state['veh'][asset]
+    for v in state.get('veh', {}).values():
+        v['dist'] = {e: d for e, d in v['dist'].items() if e in state.get('eps', {})}
+    state['sent'] = {k: t for k, t in state.get('sent', {}).items() if now - t < COOLDOWN_S}
+    return []

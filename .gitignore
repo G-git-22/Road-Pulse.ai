@@ -1,0 +1,11 @@
+node_modules
+dist
+.env
+*.log
+.venv
+pipeline/.venv
+__pycache__/
+*.pyc
+.pytest_cache/
+tsconfig.tsbuildinfo
+.claude/
