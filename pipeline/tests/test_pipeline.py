@@ -297,8 +297,8 @@ def test_welford_adaptive_baseline_detects_statistical_outlier():
 
 def test_collective_shockwave_propagation_across_adjacent_cells():
     cs, ist = {}, {}
-    # ~534 m north: outside ring-1 (~301 m) so it forms its own episode, inside ring-2 (~602 m)
-    v_adj = through_quality([ev(asset_id='T_ADJ', t=T0, lat=12.9048, lon=77.600, longitudinal_acceleration_mps2=-4.6, brake_pressure_bar=40.0, brake_pedal_position_pct=60.0)])[0]
+    # ~400 m north: outside ring-1 (~301 m) so it forms its own episode, inside ring-2 (~522-602 m)
+    v_adj = through_quality([ev(asset_id='T_ADJ', t=T0, lat=12.9036, lon=77.600, longitudinal_acceleration_mps2=-4.6, brake_pressure_bar=40.0, brake_pedal_position_pct=60.0)])[0]
     enr_adj, _ = through_intel([v_adj], ist)
     collective.process(enr_adj[0], cs, T0 + 0.3)
 
