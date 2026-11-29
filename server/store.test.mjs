@@ -178,21 +178,31 @@ test('burst load stays bounded within store caps across many vehicles', () => {
   assert.equal(s.takeDelta().vehicles.length, 40);
 });
 
-test('evicts inactive vehicles and history after 30 minutes when fleet exceeds 100', () => {
+test('evicts inactive vehicles and history after 30 minutes when fleet exceeds 100 while preserving active vehicles, episodes, and advisories', () => {
   let clock = now;
   const s = createStore(() => clock);
-  for (let i = 0; i < 101; i += 1) {
+  for (let i = 0; i < 100; i += 1) {
     s.ingest(enriched(`OLD_${i}`, clock, { id: `old-${i}` }), 'kafka');
   }
+  // Attach an active driver-risk, an episode, and an advisory to OLD_0 before it goes idle
+  s.ingest({ short_topic: 'driver-risks', data: { asset_id: 'OLD_0', driver_id: 'D0', trip_id: 'T0', condition: 'possible_fatigue', status: 'ACTIVE', timestamp: iso(clock), since: iso(clock), duration_s: 0 } }, 'kafka');
+  s.ingest({ short_topic: 'risk-episodes', data: { episode_id: 'EP_OLD', status: 'ELEVATED', severity: 'HIGH', unique_affected_vehicles: 3, total_observed_vehicles: 5, location: { latitude: 12.9, longitude: 77.6 }, contributing_assets: ['OLD_0'], evidence: [] } }, 'kafka');
+  s.ingest({ short_topic: 'advisories', data: { advisory_id: 'ADV_OLD', asset_id: 'OLD_0', episode_id: 'EP_OLD', timestamp: iso(clock) } }, 'kafka');
+
+  // Keep ACTIVE_1 updated at +20 min (< 30 min idle threshold)
+  clock += 20 * 60 * 1000;
+  s.ingest(enriched('ACTIVE_1', clock, { id: 'active-1' }), 'kafka');
   assert.equal(s.snapshot().vehicles.length, 101);
 
-  // Advance 31 minutes and ingest a new vehicle; all 101 idle vehicles should be evicted
-  clock += 31 * 60 * 1000;
+  // Advance +11 min (total +31 min for OLD_*, +11 min for ACTIVE_1) and ingest FRESH_1 -> OLD_* evicted, ACTIVE_1 + FRESH_1 kept
+  clock += 11 * 60 * 1000;
   s.ingest(enriched('FRESH_1', clock, { id: 'fresh-1' }), 'kafka');
   const snap = s.snapshot();
-  assert.equal(snap.vehicles.length, 1);
-  assert.equal(snap.vehicles[0].id, 'FRESH_1');
+  assert.deepEqual(snap.vehicles.map((v) => v.id).sort(), ['ACTIVE_1', 'FRESH_1']);
   assert.equal(snap.history.OLD_0, undefined);
+  assert.equal(snap.episodes.find((e) => e.id === 'EP_OLD')?.status, 'ELEVATED');
+  assert.equal(snap.advisories.length, 1);
+  assert.equal(snap.advisories[0].id, 'ADV_OLD');
 });
 
 test('authorized and allowSimRequest enforce INGEST_TOKEN on remote requests (403, 401, 200)', () => {
