@@ -42,11 +42,13 @@ export function System({ now }: { now: number }) {
           <div className="v">{s.connected ? 'Connected' : 'Reconnecting'}</div>
           <div className="s">server-sent events, every 1 s</div>
         </div>
-        <div className="stat" data-tone={kafka?.state === 'connected' ? 'ok' : kafka?.state === 'off' ? undefined : 'high'}>
-          <div className="k">Condense Kafka</div>
-          <div className="v">{sentence(kafka?.state ?? 'off')}</div>
-          <div className="s">{kafka?.count.toLocaleString() ?? 0} records</div>
-        </div>
+        {(kafka && (kafka.state !== 'off' || kafka.count > 0)) && (
+          <div className="stat" data-tone={kafka.state === 'connected' ? 'ok' : 'high'}>
+            <div className="k">Condense Kafka</div>
+            <div className="v">{sentence(kafka.state)}</div>
+            <div className="s">{kafka.count.toLocaleString()} records</div>
+          </div>
+        )}
         <div className="stat">
           <div className="k">Condense webhook</div>
           <div className="v">{webhook?.count ? 'Receiving' : 'Idle'}</div>
