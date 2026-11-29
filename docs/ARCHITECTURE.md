@@ -28,3 +28,5 @@
 - `server/store.mjs` keeps live state, drops duplicate deliveries by event id, orders out-of-order readings, tracks per-topic rates, truck-to-console delay and the latest end-to-end trace.
 - `/api/stream` (SSE, 1 s deltas) and `/api/snapshot`; `?mode=sim` selects the separate simulation store fed by `POST /api/sim/ingest` (localhost only).
 - `src/lib/intel.ts` derives browser-side indicators (driver score, attention, fingerprint, trips, dynamics, hotspots, Risk Horizon, lifecycle, evidence strength) from the delivered records only.
+
+See `docs/CONDENSE-EXECUTION-EVIDENCE.md` for timestamped live Render + Condense trace evidence (`qualityAt`, `intelligenceAt`, Kafka partition/offset, and topic rates).

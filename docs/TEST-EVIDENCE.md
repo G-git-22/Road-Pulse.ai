@@ -34,6 +34,6 @@ Scenario tests run the **real stage code** in memory with a simulated clock; the
 | 21 | Advisory acknowledgement | Console Safety Relay page | Manual check only |
 | 22 | Subsequent telemetry | Console response column (speed 30 s before/after) | Manual check only; the slowdown in H is scripted, so it proves the measurement, not a real driver response |
 | 23 | Backend disconnection and recovery | `kafka disconnection and recovery…` & `burst load…` (`server/store.test.mjs`); `test_runtime_snapshot_zlib_round_trip_and_budget` (`pipeline/tests/test_pipeline.py`); stage runtime state snapshots + commit-after-ack; console SSE auto-reconnect | Pass (store recovery, burst caps, and zlib snapshot round-trip); live broker disconnect not automated |
-| 24 | Condense input/output verification | Live: CTF1–4 logs and console end-to-end trace | Verified manually on 28–29 Nov; no automated test |
+| 24 | Condense input/output verification | Live: CTF1–4 logs and console end-to-end trace (see `docs/CONDENSE-EXECUTION-EVIDENCE.md`) | Verified live on Render (`enriched` 5/s, `driver-risks`, `risk-episodes`); `advisories: 0` live |
 
 Known gaps: no automated end-to-end test through a live Kafka cluster (needs credentials and would write to shared topics).
