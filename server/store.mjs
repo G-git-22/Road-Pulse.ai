@@ -467,5 +467,33 @@ export function createStore(nowFn = Date.now) {
     };
   }
 
-  return { ingest, snapshot, takeDelta, setKafkaState };
+  function exportState() {
+    return {
+      version: 1,
+      savedAt: nowFn(),
+      vehicles: [...vehicles.entries()],
+      history: [...history.entries()],
+      events: [...events.entries()],
+      driverOpen: [...driverOpen.entries()],
+      episodes: [...episodes.entries()],
+      advisories: [...advisories.entries()],
+      dlq: [...dlq.entries()],
+      seenIds: [...seenIds.entries()],
+    };
+  }
+
+  function importState(saved) {
+    if (!saved || saved.version !== 1) return false;
+    for (const [k, v] of saved.vehicles || []) if (!vehicles.has(k)) vehicles.set(k, v);
+    for (const [k, v] of saved.history || []) if (!history.has(k)) history.set(k, v);
+    for (const [k, v] of saved.events || []) if (!events.has(k)) events.set(k, v);
+    for (const [k, v] of saved.driverOpen || []) if (!driverOpen.has(k)) driverOpen.set(k, v);
+    for (const [k, v] of saved.episodes || []) if (!episodes.has(k)) episodes.set(k, v);
+    for (const [k, v] of saved.advisories || []) if (!advisories.has(k)) advisories.set(k, v);
+    for (const [k, v] of saved.dlq || []) if (!dlq.has(k)) dlq.set(k, v);
+    for (const [k, v] of saved.seenIds || []) if (!seenIds.has(k)) seenIds.set(k, v);
+    return true;
+  }
+
+  return { ingest, snapshot, takeDelta, setKafkaState, exportState, importState };
 }

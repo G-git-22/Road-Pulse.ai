@@ -13,7 +13,7 @@
     "build": "tsc -b && vite build",
     "start": "node --env-file-if-exists=.env server/index.mjs",
     "typecheck": "tsc -b",
-    "test": "node --test server/store.test.mjs",
+    "test": "node --test server/*.test.mjs",
     "test:pipeline": "cd pipeline && python -m pytest -q"
   },
   "dependencies": {

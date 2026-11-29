@@ -3,7 +3,7 @@
 Executed on 2026-11-29 on the developer laptop:
 
 - `pipeline> .venv\Scripts\python -m pytest -q` → **43 passed** (stage unit tests in `test_pipeline.py`, scenarios A–H in full and quick form, and labelling, traceability and advisory checks in `test_scenarios.py`).
-- `npm test` (console server, node:test) → **12 passed** (including disconnection/recovery, burst-load caps, >30 min inactive vehicle eviction, and `INGEST_TOKEN` 401/403/200 auth tests).
+- `npm test` (console server, `node --test server/*.test.mjs`) → **16 passed** (12 store unit/recovery/eviction/auth tests + 4 HTTP/SSE/`STATE_FILE` persistence integration tests).
 - `pipeline> python scenarios.py --report ../docs/scenario-report.md` → A–H **PASS** (see `scenario-report.md`).
 - Simulation replay into the running console (`--quick --only B C H --post …`): observed in the UI as described in the demo script.
 
