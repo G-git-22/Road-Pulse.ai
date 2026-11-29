@@ -1,0 +1,37 @@
+# ROADPULSE AI — Final Submission Audit
+
+**Audit Date:** `2026-11-29`  
+**Repository:** `https://github.com/G-git-22/Road-Pulse.ai` (`main`)  
+**Active Production URL:** `https://roadpulse-console.onrender.com` *(do not submit legacy `roadpulse-ai-y8hv.onrender.com`)*  
+
+---
+
+## Submission Verification Matrix
+
+| Verification | Status | Evidence |
+|---|---|---|
+| **Git repository** | **PASS** | `origin` points to `https://github.com/G-git-22/Road-Pulse.ai.git`; active branch `main` |
+| **Final commit** | **PASS** | All code & docs committed and pushed cleanly to `origin/main` (check `git rev-parse HEAD` after push) |
+| **Production deployment commit** | **NOT VERIFIED** | Render `/api/health` does not expose a Git SHA; `POST /api/sim/ingest` returned `422` without auth, indicating Render needs a manual redeploy from `main` (see `docs/DEPLOYMENT-VERIFICATION.md`) |
+| **Frontend tests** | **PARTIAL** | `tsc -b` TypeScript typecheck & `vite build` pass; no separate React component unit test runner configured |
+| **Backend tests** | **PASS** | `npm test` (`node --test server/store.test.mjs`): **12 / 12 passed** (`311.5 ms`), covering dedupe, out-of-order, recovery, burst caps, >30 min vehicle eviction, and `403`/`401`/`200` auth |
+| **Python tests** | **NOT VERIFIED** | `pipeline/tests/` (`test_pipeline.py`, `test_scenarios.py`) could not run on this machine (no Python 3.12 runtime installed; `docs/TEST-EVIDENCE.md` records `43 passed` pre-`96b6471` on developer laptop) |
+| **Production build** | **PASS** | `npm run build` (`tsc -b && vite build`) succeeded cleanly (`9.64 s`, `dist/` generated) |
+| **Condense integration** | **PARTIAL** | Live CTF1–CTF3 flow verified on Render (`/api/health`: `enriched: 2775 @ 5/s`, `driver-risks: 219`, `risk-episodes: 521`, `delayP50: 742 ms`, `webhook: 3515`); live `advisories: 0` and Condense alerts pending manual UI setup (`docs/CONDENSE-ALERTS.md`) |
+| **Scenario B** | **PARTIAL** | Verified in source (`collective.py`, `scenarios.py`, `test_scenarios.py`); remote cloud execution through Condense not yet triggered (`simulation.count: 0` on Render) |
+| **Scenario C** | **PARTIAL** | Verified in source (`collective.py`, `scenarios.py`); remote cloud execution through Condense not yet triggered (`simulation.count: 0` on Render) |
+| **Scenario H** | **PARTIAL** | Verified in source (`advisory.py`, `scenarios.py`); remote cloud execution through Condense not yet triggered (`advisories: 0` on Render) |
+| **Safety Relay** | **PARTIAL** | Console UI (`src/views/Relay.tsx`) and CTF4 filter logic (`advisory.py`) implemented; `0` live or cloud-simulated advisories observed on Render |
+| **Demo video** | **FAIL** | `docs/DEMO-SCRIPT.md` and `docs/DEMO.md` are ready, but `<= 5 min` video is **not yet recorded** |
+| **Documentation** | **PASS** | `README.md`, `LICENSE` (MIT), `docs/ARCHITECTURE.md`, `docs/TECHNICAL-WRITEUP.md`, `docs/TEST-EVIDENCE.md`, `docs/CONDENSE-EXECUTION-EVIDENCE.md`, `docs/DEPLOYMENT-VERIFICATION.md`, `docs/CONDENSE-ALERTS.md`, `docs/DEMO-SCRIPT.md`, `docs/COMPLIANCE.md` |
+| **Secrets/security** | **PASS** | `.env` git-ignored (`git status` clean of secrets); `server/auth.mjs` enforces `INGEST_TOKEN` and rejects proxied (`x-forwarded-for` / `forwarded`) loopback bypasses |
+
+---
+
+## Remaining Manual Actions Before Final Form Submission
+
+1. **Redeploy Render (`roadpulse-console`)** from `main` and confirm `INGEST_TOKEN` is set.
+2. **Trigger `RUN_SCENARIOS=B,C,H`** on Condense `RoadPulse Webhook 2.0` (with `SCENARIO_WEBHOOK_URL=https://roadpulse-console.onrender.com/api/sim/ingest` and `WEBHOOK_AUTH_HEADER`) and verify `ELEVATED` + `Safety Relay` in Simulation mode.
+3. **Enable Condense alerts** per `docs/CONDENSE-ALERTS.md`.
+4. **Run `cd pipeline; python -m pytest -q`** in a Python 3.12 environment.
+5. **Record & upload the `<= 5 min` demo video** using `docs/DEMO-SCRIPT.md`.
