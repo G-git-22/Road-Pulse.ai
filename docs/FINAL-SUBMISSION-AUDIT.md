@@ -22,7 +22,7 @@
 | **Scenario C** | **PARTIAL** | Verified in source (`collective.py`, `scenarios.py`); remote cloud execution through Condense not yet triggered (`simulation.count: 0` on Render) |
 | **Scenario H** | **PARTIAL** | Verified in source (`advisory.py`, `scenarios.py`); remote cloud execution through Condense not yet triggered (`advisories: 0` on Render) |
 | **Safety Relay** | **PARTIAL** | Console UI (`src/views/Relay.tsx`) and CTF4 filter logic (`advisory.py`) implemented; `0` live or cloud-simulated advisories observed on Render |
-| **Demo video** | **FAIL** | `docs/DEMO-SCRIPT.md` and `docs/DEMO.md` are ready, but `<= 5 min` video is **not yet recorded** |
+| **Demo video** | **FAIL** | `docs/DEMO-SCRIPT.md` is ready (older local script archived in `docs/internal/archive/DEMO.md`), but `<= 5 min` video is **not yet recorded** |
 | **Documentation** | **PASS** | `README.md`, `LICENSE` (MIT), `docs/ARCHITECTURE.md`, `docs/TECHNICAL-WRITEUP.md`, `docs/TEST-EVIDENCE.md`, `docs/CONDENSE-EXECUTION-EVIDENCE.md`, `docs/DEPLOYMENT-VERIFICATION.md`, `docs/CONDENSE-ALERTS.md`, `docs/DEMO-SCRIPT.md`, `docs/COMPLIANCE.md` |
 | **Secrets/security** | **PASS** | `.env` git-ignored (`git status` clean of secrets); `server/auth.mjs` enforces `INGEST_TOKEN` and rejects proxied (`x-forwarded-for` / `forwarded`) loopback bypasses |
 
