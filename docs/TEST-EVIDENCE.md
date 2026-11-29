@@ -2,7 +2,7 @@
 
 Executed on 2026-11-29 on the developer laptop:
 
-- `pipeline> .venv\Scripts\python -m pytest -q` → **43 passed** (stage unit tests in `test_pipeline.py`, scenarios A–H in full and quick form, and labelling, traceability and advisory checks in `test_scenarios.py`).
+- GitHub Actions CI (`https://github.com/G-git-22/Road-Pulse.ai/actions/runs/46259728801`, commit `6d152bc`): **Both `pipeline` (`python -m pytest -q` on Python 3.12, covering CTF1–CTF4 unit tests, Welford z-score, shockwave propagation, zlib state snapshot, counterfactuals, and Scenarios A–M in full & quick form) and `console` (`npm test` 16/16 + `npm run build`) PASSED.**
 - `npm test` (console server, `node --test server/*.test.mjs`) → **16 passed** (12 store unit/recovery/eviction/auth tests + 4 HTTP/SSE/`STATE_FILE` persistence integration tests).
 - `pipeline> python scenarios.py --report ../docs/scenario-report.md` → A–H **PASS** (see `scenario-report.md`).
 - Simulation replay into the running console (`--quick --only B C H --post …`): observed in the UI as described in the demo script.
