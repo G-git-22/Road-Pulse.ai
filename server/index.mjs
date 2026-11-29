@@ -130,7 +130,7 @@ const server = createServer(async (req, res) => {
     }
     if (path === '/api/stream' && req.method === 'GET') return handleStream(req, res, mode);
     if (path === '/api/snapshot' && req.method === 'GET') return sendJson(res, 200, storeFor(mode).snapshot());
-    if (path === '/api/health') return sendJson(res, 200, { ok: true, feed: store.snapshot().feed });
+    if (path === '/api/health') return sendJson(res, 200, { ok: true, commit: env.RENDER_GIT_COMMIT || env.GIT_COMMIT || null, feed: store.snapshot().feed });
     if (path.startsWith('/api/')) return sendJson(res, 404, { error: 'Unknown API route' });
     if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'Method not allowed' });
     return await serveStatic(req, res);

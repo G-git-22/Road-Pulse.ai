@@ -280,3 +280,38 @@ def test_runtime_snapshot_zlib_round_trip_and_budget(monkeypatch):
     monkeypatch.setattr(runtime, 'MAX_STATE_BYTES', 10)
     with pytest.raises(RuntimeError, match='exceeds budget'):
         runtime.encode_snapshot(state)
+
+
+def test_welford_adaptive_baseline_detects_statistical_outlier():
+    ist = {}
+    t0 = 1700000000.0
+    for i in range(25):
+        v = quality.process(make_event(t=t0 + i, longitudinal_acceleration_mps2=0.1 if i % 2 == 0 else -0.1), {}, t0 + i + 0.1)[0][2]
+        out = intelligence.process(v, ist, t0 + i + 0.2)
+    v_spike = quality.process(make_event(t=t0 + 25, longitudinal_acceleration_mps2=-4.5, brake_pressure_bar=40.0, brake_pedal_position_pct=60.0), {}, t0 + 25.1)[0][2]
+    enriched = [rec for topic, _, rec in intelligence.process(v_spike, ist, t0 + 25.2) if topic == 'enriched'][0]
+    ab = enriched['roadpulse']['analysis']['context']['adaptive_baseline']
+    assert ab['sample_count'] == 25
+    assert ab['statistical_outlier'] is True
+    assert abs(ab['longitudinal_z']) >= 3.0
+
+
+def test_collective_shockwave_propagation_across_adjacent_cells():
+    cs = {}
+    t0 = 1700000000.0
+    # Adjacent cell (~350m away, within ring-2) has an active braking episode
+    v_adj = quality.process(make_event(asset_id='T_ADJ', t=t0, lat=12.903, lon=77.600, longitudinal_acceleration_mps2=-4.6, brake_pressure_bar=40.0, brake_pedal_position_pct=60.0), {}, t0 + 0.1)[0][2]
+    enr_adj = [rec for topic, _, rec in intelligence.process(v_adj, {}, t0 + 0.2) if topic == 'enriched'][0]
+    collective.process(enr_adj, cs, t0 + 0.3)
+
+    # Anchor cell reaches ELEVATED with 3 distinct vehicles -> propagation.shockwave_detected is True
+    eps = []
+    ist = {}
+    for idx in range(3):
+        ev = quality.process(make_event(asset_id=f'T_{idx}', t=t0 + 1 + idx, lat=12.900, lon=77.600, longitudinal_acceleration_mps2=-4.6, brake_pressure_bar=40.0, brake_pedal_position_pct=60.0), {}, t0 + 1 + idx + 0.1)[0][2]
+        enr = [rec for topic, _, rec in intelligence.process(ev, ist, t0 + 1 + idx + 0.2) if topic == 'enriched'][0]
+        eps.extend([rec for _, _, rec in collective.process(enr, cs, t0 + 1 + idx + 0.3)])
+    elevated = [e for e in eps if e['status'] == 'ELEVATED']
+    assert elevated
+    assert elevated[-1]['propagation']['shockwave_detected'] is True
+    assert elevated[-1]['propagation']['adjacent_active_episodes'] >= 1

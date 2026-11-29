@@ -82,7 +82,9 @@ def _evaluate(ep, state, ref, now):
     sig = (status, n_aff, n_obs, tuple(sorted(best)))
     if sig == ep['sig'] and (status == 'STALE' or (ep['emitted_at'] and ref - ep['emitted_at'] < REPEAT_S)):
         return []
+    ep['_all_episodes'] = state.get('episodes', {})
     record = _record(ep, status, best, observed, n_aff, n_obs, ratio, ref, now)
+    ep.pop('_all_episodes', None)
     ep.update(status=status, sig=sig, emitted_at=ref)
     if status == 'STALE':
         ep['last_record'] = record
@@ -134,6 +136,18 @@ def _record(ep, status, best, observed, n_aff, n_obs, ratio, ref, now):
                        f'(affected ratio {ratio:.0%}). Status {status}: ELEVATED needs >= '
                        f'{ELEVATED_MIN_VEHICLES} vehicles and >= {ELEVATED_MIN_RATIO:.0%}. '
                        'Suspected hazard area only; exact cause not confirmed by telemetry.')
+    ring2 = set(ring(ep['anchor'], 2)) - {ep['anchor']}
+    adjacent = [other for other in (ep.get('_all_episodes') or {}).values()
+                if other['id'] != ep['id'] and other['family'] == ep['family']
+                and other['status'] != 'STALE' and other['anchor'] in ring2
+                and directions_compatible(ep['dir'], other['dir'])]
+    growth = r(n_aff / max((last - ep['first']) / 60.0, 0.5), 2) if n_aff >= 2 else 0.0
+    propagation = {
+        'adjacent_active_episodes': len(adjacent),
+        'adjacent_cells': sorted({o['anchor'] for o in adjacent}),
+        'shockwave_detected': bool(status == 'ELEVATED' and adjacent),
+        'growth_rate_veh_per_min': growth,
+    }
     return {
         'schema_version': '1.0', 'event_type': 'risk_episode', 'episode_id': ep['id'],
         'timestamp': iso(ref), 'processed_at': iso(now),
@@ -146,6 +160,7 @@ def _record(ep, status, best, observed, n_aff, n_obs, ratio, ref, now):
         'unique_affected_vehicles': n_aff, 'total_observed_vehicles': n_obs, 'affected_ratio': r(ratio, 3),
         'risk_attribution': _attribution(best),
         'anomaly_types': rules, 'contributing_assets': sorted(best), 'evidence': evidence,
+        'propagation': propagation,
         'explanation': explanation, 'window_seconds': WINDOW_S,
         'thresholds': {'elevated_min_vehicles': ELEVATED_MIN_VEHICLES,
                        'elevated_min_affected_ratio': ELEVATED_MIN_RATIO},

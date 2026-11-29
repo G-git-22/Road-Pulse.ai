@@ -28,7 +28,7 @@ def process(event, state, now, meta=None):
                                  'episode_id', 'status', 'severity', 'evidence_level', 'risk_score',
                                  'anomaly_types', 'risk_attribution', 'unique_affected_vehicles',
                                  'total_observed_vehicles', 'affected_ratio', 'geo_cell_id', 'location',
-                                 'contributing_assets', 'explanation')}}
+                                 'contributing_assets', 'propagation', 'explanation') if k in event}}
             return [x for asset in list(vehicles) for x in _check(asset, eid, state, now)]
         episodes.pop(eid, None)  # WATCH / STALE / NORMAL: no longer an advisory trigger
         return []
@@ -73,6 +73,7 @@ def _check(asset, eid, state, now):
         'schema_version': '1.0', 'event_type': 'hazard_advisory',
         'advisory_id': stable_id(asset, eid, int(now // COOLDOWN_S)),
         'advisory_type': 'PROXIMITY_POTENTIAL_HAZARD',
+        'priority': 'URGENT_SHOCKWAVE' if (rec.get('propagation') or {}).get('shockwave_detected') else 'STANDARD',
         'note': 'Proximity-based potential hazard advisory; no route data, not a route-specific warning.',
         'asset_id': asset, 'episode_id': eid, 'timestamp': v['ts'], 'issued_at': iso(now),
         'vehicle': {'location': {'latitude': v['lat'], 'longitude': v['lon']}, 'speed_kmh': v['speed'],

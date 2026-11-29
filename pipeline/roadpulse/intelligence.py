@@ -144,6 +144,27 @@ def _vehicle_rules(e, prev, ctx, v_comp):
     return out
 
 
+def _welford_z(stat, x):
+    """Compute online z-score from [count, mean, m2] when >= 20 baseline samples exist."""
+    n, mean, m2 = stat
+    if n < 20:
+        return None
+    std = math.sqrt(m2 / (n - 1))
+    if std < 0.05:
+        return None
+    return r((x - mean) / std, 2)
+
+
+def _welford_update(stat, x):
+    """Update Welford online mean and M2 in O(1) space."""
+    n, mean, m2 = stat
+    n += 1
+    delta = x - mean
+    mean += delta / n
+    m2 += delta * (x - mean)
+    stat[0], stat[1], stat[2] = n, mean, m2
+
+
 def _context(veh, e, t, zone_state, asset):
     hist = veh['hist']
     prev = next((h for h in reversed(hist) if h[0] < t), None)
@@ -338,7 +359,24 @@ def process(event, state, now, meta=None):
     driver['correlations'] = correlations
     attribution = _attribution(anomalies, driver)
 
-    # update rolling vehicle and zone history
+    # update rolling vehicle, adaptive Welford baseline (on non-anomalous samples), and zone history
+    welford = veh.setdefault('welford', {'along': [0, 0.0, 0.0], 'vert': [0, 0.0, 0.0], 'lat': [0, 0.0, 0.0]})
+    z_along = _welford_z(welford['along'], event['longitudinal_acceleration_mps2'])
+    z_vert = _welford_z(welford['vert'], v_comp)
+    z_lat = _welford_z(welford['lat'], event['lateral_acceleration_mps2'])
+    zs = [abs(z) for z in (z_along, z_vert, z_lat) if z is not None]
+    ctx['adaptive_baseline'] = {
+        'sample_count': welford['along'][0],
+        'longitudinal_z': z_along,
+        'vertical_z': z_vert,
+        'lateral_z': z_lat,
+        'statistical_outlier': bool(zs and max(zs) >= 3.0),
+    }
+    if not anomalies:
+        _welford_update(welford['along'], event['longitudinal_acceleration_mps2'])
+        _welford_update(welford['vert'], v_comp)
+        _welford_update(welford['lat'], event['lateral_acceleration_mps2'])
+
     veh['hist'].append([t, event['speed_kmh'], event['longitudinal_acceleration_mps2'],
                         event['lateral_acceleration_mps2'], event['vertical_acceleration_mps2'],
                         event['steering_rate_deg_per_sec'], event['yaw_rate_deg_per_sec']])
