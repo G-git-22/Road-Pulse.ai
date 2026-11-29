@@ -80,7 +80,8 @@ def _evaluate(ep, state, ref, now):
         status = 'ELEVATED'
     else:
         status = 'WATCH'
-    sig = (status, n_aff, n_obs, tuple(sorted(best)))
+    window_families = tuple(sorted({f for o in window for f in o['families']}))
+    sig = (status, n_aff, n_obs, tuple(sorted(best)), window_families)
     if sig == ep['sig'] and (status == 'STALE' or (ep['emitted_at'] and ref - ep['emitted_at'] < REPEAT_S)):
         return []
     prev_aff = ep.get('prev_aff', 0)
