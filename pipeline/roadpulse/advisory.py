@@ -46,6 +46,41 @@ def process(event, state, now, meta=None):
     return [x for eid in list(episodes) for x in _check(asset, eid, state, now)]
 
 
+def _recommended_action(anomaly_types):
+    """Map hazard anomaly types to a clear operational recommendation."""
+    kinds = set(anomaly_types or [])
+    if kinds & {'road_surface_anomaly'}:
+        return 'REDUCE_SPEED_AND_PREPARE_FOR_ROAD_SURFACE_HAZARD'
+    if kinds & {'sudden_swerve', 'abnormal_rotation'}:
+        return 'REDUCE_SPEED_AND_AVOID_SUDDEN_STEERING'
+    return 'REDUCE_SPEED_EARLY_AND_INCREASE_FOLLOWING_DISTANCE'
+
+
+def _episode_exposure(eid, state, now):
+    """Count nearby vehicles, excluded contributors, and approaching eligible vehicles for an episode."""
+    ep = state['eps'][eid]
+    contributors = set(ep['record'].get('contributing_assets', []))
+    nearby = approaching = 0
+    for asset, v in state['veh'].items():
+        if 'lat' not in v or 'lon' not in v:
+            continue
+        dist = haversine_m(v['lat'], v['lon'], ep['lat'], ep['lon'])
+        if dist <= RADIUS_M:
+            nearby += 1
+            if asset not in contributors and (now - v['t'] <= FRESH_S) and v['speed'] >= MOVING_KMH:
+                prev = v['dist'].get(eid)
+                closing = prev is not None and prev[1] <= v['t'] and prev[0] - dist >= 0
+                to_hazard = bearing_deg(v['lat'], v['lon'], ep['lat'], ep['lon'])
+                rel = angle_diff(v['heading'], to_hazard) if v.get('heading') is not None else None
+                if closing and (rel is None or rel <= MAX_BEARING_DEG):
+                    approaching += 1
+    return {
+        'nearby_vehicles': nearby,
+        'excluded_contributors': len(contributors),
+        'approaching_eligible': approaching,
+    }
+
+
 def _check(asset, eid, state, now):
     v, ep = state['veh'][asset], state['eps'][eid]
     dist = haversine_m(v['lat'], v['lon'], ep['lat'], ep['lon'])
@@ -69,6 +104,7 @@ def _check(asset, eid, state, now):
         return []
     sent[key] = now
     eta = dist / (v['speed'] / 3.6)
+    lead_time_s = max(0.0, eta - max(0.0, now - v['t']))
     rec = ep['record']
     conf_cat = (rec.get('confidence') or {}).get('category', rec.get('evidence_level', 'HIGH'))
     fp_label = (rec.get('fingerprint') or {}).get('pattern_label', 'COLLECTIVE_HAZARD')
@@ -76,6 +112,8 @@ def _check(asset, eid, state, now):
     n_obs = rec.get('total_observed_vehicles', 0)
     shockwave = bool((rec.get('propagation') or {}).get('shockwave_detected'))
     priority = 'URGENT_SHOCKWAVE' if shockwave else ('HIGH_CONFIDENCE' if conf_cat == 'HIGH_CORROBORATED' else 'STANDARD')
+    action = _recommended_action(rec.get('anomaly_types'))
+    exposure = _episode_exposure(eid, state, now)
     msg = (f'Potential {", ".join(rec.get("anomaly_types", [])) or "road"} hazard ahead ({fp_label}). '
            f'{n_aff} of {n_obs} independent vehicles reported compatible signals in H3 cell {rec.get("geo_cell_id")}. '
            f'Approaching at {round(dist)} m, ETA ~{round(eta)} s (confidence: {conf_cat}).')
@@ -84,6 +122,9 @@ def _check(asset, eid, state, now):
         'advisory_id': stable_id(asset, eid, int(now // COOLDOWN_S)),
         'advisory_type': 'PROXIMITY_POTENTIAL_HAZARD',
         'priority': priority,
+        'recommended_action': action,
+        'warning_lead_time_s': r(lead_time_s, 1),
+        'exposure': exposure,
         'explanation_message': msg,
         'relevance_factors': {
             'distance_m': r(dist, 1), 'relative_bearing_deg': r(rel, 2),

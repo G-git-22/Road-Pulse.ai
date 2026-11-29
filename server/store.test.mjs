@@ -243,3 +243,28 @@ test('authorized and allowSimRequest enforce INGEST_TOKEN on remote requests (40
   assert.equal(allowSimRequest(remoteHeader, {}, sendJson, { INGEST_TOKEN: 'tok-99' }), true);
   assert.equal(authorized(remoteBearer, { INGEST_TOKEN: 'tok-99' }), true);
 });
+
+test('mobilityImpact summarizes elevated episodes, contributing vehicles, and warning lead times', () => {
+  const s = createStore();
+  s.ingest({
+    short_topic: 'risk-episodes',
+    data: {
+      episode_id: 'EP_M1', status: 'ELEVATED', severity: 'HIGH', unique_affected_vehicles: 3,
+      total_observed_vehicles: 4, location: { latitude: 13.0, longitude: 80.215 },
+      contributing_assets: ['T1', 'T2', 'T3'], evidence: [],
+    },
+  }, 'kafka');
+  s.ingest({
+    short_topic: 'advisories',
+    data: {
+      advisory_id: 'ADV_M1', asset_id: 'T6', episode_id: 'EP_M1', timestamp: iso(now),
+      distance_m: 1200, eta_seconds: 60, warning_lead_time_s: 58.5,
+      recommended_action: 'REDUCE_SPEED_EARLY_AND_INCREASE_FOLLOWING_DISTANCE',
+    },
+  }, 'kafka');
+  const mi = s.snapshot().feed.mobilityImpact;
+  assert.equal(mi.elevatedEpisodes, 1);
+  assert.equal(mi.advisoriesIssued, 1);
+  assert.equal(mi.totalContributingVehicles, 3);
+  assert.equal(mi.medianWarningLeadTimeS, 58.5);
+});

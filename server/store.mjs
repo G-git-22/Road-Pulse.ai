@@ -375,6 +375,9 @@ export function createStore(nowFn = Date.now) {
       hazardSeverity: d.hazard?.severity,
       explanation: d.hazard?.explanation,
       priority: d.priority || 'STANDARD',
+      recommendedAction: d.recommended_action || null,
+      warningLeadTimeS: num(d.warning_lead_time_s) ?? num(d.eta_seconds),
+      exposure: d.exposure || null,
       explanationMessage: d.explanation_message || null,
       relevanceFactors: d.relevance_factors || null,
     });
@@ -440,6 +443,21 @@ export function createStore(nowFn = Date.now) {
       rejected,
       duplicates,
       trace: lastTrace,
+      mobilityImpact: (() => {
+        const epList = [...episodes.values()];
+        const elev = epList.filter((e) => e.status === 'ELEVATED');
+        const leads = [...advisories.values()].map((a) => a.warningLeadTimeS ?? a.etaS).filter((x) => x != null).sort((a, b) => a - b);
+        const contributors = new Set(elev.flatMap((e) => e.assets || []));
+        return {
+          elevatedEpisodes: elev.length,
+          watchEpisodes: epList.filter((e) => e.status === 'WATCH').length,
+          staleEpisodes: epList.filter((e) => e.status === 'STALE').length,
+          advisoriesIssued: advisories.size,
+          medianWarningLeadTimeS: leads.length ? leads[Math.floor(leads.length / 2)] : null,
+          totalContributingVehicles: contributors.size,
+          note: 'Console advisory count reflects dashboard visibility only, not physical in-cab delivery.',
+        };
+      })(),
     };
   }
 

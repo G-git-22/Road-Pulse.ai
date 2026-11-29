@@ -283,6 +283,15 @@ def _record(ep, status, best, observed, n_aff, n_obs, ratio, ref, now, window, s
         'recurring_families': mem_entry['families'] if mem_entry else [],
         'note': 'Historical context only; never triggers live ELEVATED or advisories.',
     }
+    attr = _attribution(best)
+    if status == 'STALE':
+        guidance = 'Evidence expired after 180 s without new anomalies; do not assume the area is safe.'
+    elif status == 'ELEVATED' and attr == 'DRIVER_RELATED':
+        guidance = 'Multiple vehicles showed concurrent driver-state flags; review driver coaching and corridor conditions.'
+    elif status == 'ELEVATED':
+        guidance = 'Corroborated suspected road hazard; warn approaching non-contributing vehicles and alert fleet dispatch.'
+    else:
+        guidance = 'Insufficient independent corroboration for fleet-wide warning; continue monitoring.'
     return {
         'schema_version': '1.0', 'event_type': 'risk_episode', 'episode_id': ep['id'],
         'timestamp': iso(ref), 'processed_at': iso(now),
@@ -293,7 +302,8 @@ def _record(ep, status, best, observed, n_aff, n_obs, ratio, ref, now, window, s
         'status': status, 'risk_score': r(risk, 2), 'severity': severity_label(peak) if vehicles else 'NONE',
         'evidence_level': evidence_level,
         'unique_affected_vehicles': n_aff, 'total_observed_vehicles': n_obs, 'affected_ratio': r(ratio, 3),
-        'risk_attribution': _attribution(best),
+        'risk_attribution': attr,
+        'operational_guidance': guidance,
         'anomaly_types': rules, 'contributing_assets': sorted(best), 'evidence': evidence,
         'propagation': propagation, 'fingerprint': fp, 'confidence': conf,
         'trajectory': traj, 'counterfactual': cf, 'memory': memory,
