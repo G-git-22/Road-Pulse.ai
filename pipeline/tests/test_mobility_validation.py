@@ -138,6 +138,15 @@ def test_10_advisory_cooldown_suppresses_duplicates():
     out3 = advisory.process(v3, ads, T0 + 3.1)
     assert len(out2) == 1
     assert out3 == []  # suppressed by 600 s cooldown
+    assert ads['last_rejections'][-1]['reason'] == 'cooldown_active'
+
+
+def test_16_spatial_confidence_and_utc_hour_memory_tracked():
+    res = sc.run(QUICK['L'])
+    rec_watch = [e for e in res['out']['risk-episodes'] if e['memory']['is_recurring_location'] and e['status'] == 'WATCH']
+    assert rec_watch
+    assert len(rec_watch[-1]['memory']['utc_hours']) >= 1
+    assert rec_watch[-1]['spatial_confidence']['distinct_cells_reporting'] >= 1
 
 
 def test_11_episode_lifecycle_watch_elevated_stale():

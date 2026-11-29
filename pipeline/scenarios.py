@@ -290,6 +290,25 @@ def anomalies(res):
     return [(e['asset_id'], a['rule']) for e in res['out']['enriched'] for a in e['roadpulse']['analysis']['anomalies']]
 
 
+def counterfactual_safety_comparison(res):
+    """Compare isolated detection vs collective ELEVATED corroboration and Safety Relay lead time (modeled)."""
+    anomalous_times = [e['roadpulse']['event_time'] for e in res['out']['enriched'] if e['roadpulse']['analysis']['anomalies']]
+    first_anom = min(anomalous_times) if anomalous_times else None
+    elev = [e for e in res['out']['risk-episodes'] if e['status'] == 'ELEVATED']
+    elev_t = quality.parse_time(elev[0]['timestamp']) if elev else None
+    advs = res['out']['advisories']
+    leads = [a['warning_lead_time_s'] for a in advs if a.get('warning_lead_time_s') is not None]
+    return {
+        'mode': 'MODELED_SIMULATION',
+        'first_anomaly_at': iso(first_anom) if first_anom else None,
+        'collective_elevated_at': elev[0]['timestamp'] if elev else None,
+        'corroboration_delay_s': round(elev_t - first_anom, 2) if (elev_t and first_anom) else None,
+        'advisories_generated': len(advs),
+        'max_warning_lead_time_s': max(leads) if leads else None,
+        'note': 'Simulated counterfactual comparison only; does not represent real-world crash reduction.',
+    }
+
+
 def check(res):
     s, o = res['scenario'], res['out']
     eps = o['risk-episodes']

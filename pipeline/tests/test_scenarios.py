@@ -86,3 +86,12 @@ def test_counterfactual_leave_one_out_reflects_elevated_threshold():
     assert cf['currently_elevated'] is True
     assert cf['decisive_vehicle'] is not None
     assert cf['would_remain_elevated_without_top'] is False
+
+
+def test_counterfactual_safety_comparison_reports_corroboration_and_lead_time():
+    res = sc.run(QUICK['H'])
+    comp = sc.counterfactual_safety_comparison(res)
+    assert comp['mode'] == 'MODELED_SIMULATION'
+    assert comp['corroboration_delay_s'] is not None and comp['corroboration_delay_s'] > 0
+    assert comp['advisories_generated'] >= 1
+    assert comp['max_warning_lead_time_s'] is not None and comp['max_warning_lead_time_s'] >= 0

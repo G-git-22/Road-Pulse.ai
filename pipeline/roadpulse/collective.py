@@ -5,6 +5,8 @@ Output: ``risk-episodes`` keyed by episode_id.
 An episode is a *suspected* hazard area. Telemetry alone never confirms an exact
 hazard (pothole, oil, obstruction) and H3 cells are not verified road segments.
 """
+from datetime import datetime, timezone
+
 from .common import (RULE_VERSION, cfg, directions_compatible, iso, r, ring, severity_label,
                      stable_id)
 
@@ -113,9 +115,12 @@ def _attribution(best):
 def _record_memory(state, anchor, family, ref):
     """Record historical ELEVATED episodes per H3 cell (context only; never triggers live risk)."""
     mem = state.setdefault('memory', {})
-    entry = mem.setdefault(anchor, {'prior_episode_count': 0, 'last_elevated_at': None, 'families': []})
+    entry = mem.setdefault(anchor, {'prior_episode_count': 0, 'last_elevated_at': None, 'families': [], 'utc_hours': []})
     entry['prior_episode_count'] += 1
     entry['last_elevated_at'] = iso(ref)
+    hr = datetime.fromtimestamp(ref, timezone.utc).hour
+    if hr not in entry['utc_hours']:
+        entry['utc_hours'] = sorted(entry['utc_hours'] + [hr])[:24]
     if family not in entry['families']:
         entry['families'] = sorted(entry['families'] + [family])
     if len(mem) > MAX_MEMORY_CELLS:
@@ -281,7 +286,14 @@ def _record(ep, status, best, observed, n_aff, n_obs, ratio, ref, now, window, s
         'prior_episode_count': mem_entry['prior_episode_count'] if mem_entry else 0,
         'last_elevated_at': mem_entry['last_elevated_at'] if mem_entry else None,
         'recurring_families': mem_entry['families'] if mem_entry else [],
+        'utc_hours': mem_entry.get('utc_hours', []) if mem_entry else [],
         'note': 'Historical context only; never triggers live ELEVATED or advisories.',
+    }
+    cells_reporting = sorted({o['cell'] for o in vehicles})
+    spatial_confidence = {
+        'distinct_cells_reporting': len(cells_reporting),
+        'concentration': 'ANCHOR_CONCENTRATED' if len(cells_reporting) <= 1 else 'NEIGHBOUR_SPREAD',
+        'evidence_freshness_s': r(max(0.0, ref - last), 1) if vehicles else None,
     }
     attr = _attribution(best)
     if status == 'STALE':
@@ -307,6 +319,7 @@ def _record(ep, status, best, observed, n_aff, n_obs, ratio, ref, now, window, s
         'anomaly_types': rules, 'contributing_assets': sorted(best), 'evidence': evidence,
         'propagation': propagation, 'fingerprint': fp, 'confidence': conf,
         'trajectory': traj, 'counterfactual': cf, 'memory': memory,
+        'spatial_confidence': spatial_confidence,
         'explanation': explanation, 'window_seconds': WINDOW_S,
         'thresholds': {'elevated_min_vehicles': ELEVATED_MIN_VEHICLES,
                        'elevated_min_affected_ratio': ELEVATED_MIN_RATIO},

@@ -81,28 +81,51 @@ def _episode_exposure(eid, state, now):
     }
 
 
-def _check(asset, eid, state, now):
+def _record_rejection(state, asset, eid, reason, now):
+    rej = state.setdefault('last_rejections', [])
+    rej.append({'asset_id': asset, 'episode_id': eid, 'reason': reason, 'at': iso(now)})
+    if len(rej) > 20:
+        del rej[:-20]
+
+
+def evaluate_eligibility(asset, eid, state, now):
+    """Evaluate all CTF4 safety filters and return (eligible, reason, context)."""
     v, ep = state['veh'][asset], state['eps'][eid]
     dist = haversine_m(v['lat'], v['lon'], ep['lat'], ep['lon'])
     prev = v['dist'].get(eid)
     v['dist'][eid] = [dist, v['t']]
     if asset in ep['record'].get('contributing_assets', []):
-        return []
-    fresh = now - v['t'] <= FRESH_S
-    moving = v['speed'] >= MOVING_KMH
-    if not (fresh and moving and dist <= RADIUS_M):
-        return []
+        return False, 'contributor_excluded', {'dist': dist, 'prev': prev}
+    if now - v['t'] > FRESH_S:
+        return False, 'stale_position', {'dist': dist, 'prev': prev}
+    if v['speed'] < MOVING_KMH:
+        return False, 'stationary', {'dist': dist, 'prev': prev}
+    if dist > RADIUS_M:
+        return False, 'outside_radius', {'dist': dist, 'prev': prev}
     closing = prev is not None and prev[1] < v['t'] and prev[0] - dist >= MIN_CLOSING_M
+    if not closing:
+        return False, 'not_closing', {'dist': dist, 'prev': prev}
     to_hazard = bearing_deg(v['lat'], v['lon'], ep['lat'], ep['lon'])
     rel = angle_diff(v['heading'], to_hazard) if v.get('heading') is not None else None
-    heading_ok = rel is None or rel <= MAX_BEARING_DEG
-    if not (closing and heading_ok):
-        return []
+    if rel is not None and rel > MAX_BEARING_DEG:
+        return False, 'bearing_exceeded', {'dist': dist, 'prev': prev, 'rel': rel, 'to_hazard': to_hazard}
     sent = state.setdefault('sent', {})
     key = f'{asset}|{eid}'
     if key in sent and now - sent[key] < COOLDOWN_S:
+        return False, 'cooldown_active', {'dist': dist, 'prev': prev, 'rel': rel, 'to_hazard': to_hazard}
+    return True, 'eligible', {'dist': dist, 'prev': prev, 'rel': rel, 'to_hazard': to_hazard}
+
+
+def _check(asset, eid, state, now):
+    ok, reason, info = evaluate_eligibility(asset, eid, state, now)
+    if not ok:
+        _record_rejection(state, asset, eid, reason, now)
         return []
-    sent[key] = now
+    v, ep = state['veh'][asset], state['eps'][eid]
+    dist, prev = info['dist'], info['prev']
+    rel, to_hazard = info['rel'], info['to_hazard']
+    sent = state.setdefault('sent', {})
+    sent[f'{asset}|{eid}'] = now
     eta = dist / (v['speed'] / 3.6)
     lead_time_s = max(0.0, eta - max(0.0, now - v['t']))
     rec = ep['record']
