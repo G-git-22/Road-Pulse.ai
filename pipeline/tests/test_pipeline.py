@@ -263,3 +263,20 @@ def test_advisory_for_approaching_vehicle_only():
 def test_haversine_sanity():
     from roadpulse.common import haversine_m
     assert haversine_m(0, 0, 0, 1) == pytest.approx(2 * math.pi * 6371008.8 / 360, rel=1e-6)
+
+
+def test_runtime_snapshot_zlib_round_trip_and_budget(monkeypatch):
+    from roadpulse import runtime
+
+    state = {
+        'episodes': {'ep-1': {'status': 'ELEVATED', 'affected': ['T1', 'T2', 'T3']}},
+        'seen_ids': {'evt-1': 1700000000.0},
+    }
+    blob = runtime.encode_snapshot(state, saved_at_ns=123456789)
+    restored = runtime.decode_snapshot(blob)
+    assert restored['saved_at'] == 123456789
+    assert restored['state'] == state
+
+    monkeypatch.setattr(runtime, 'MAX_STATE_BYTES', 10)
+    with pytest.raises(RuntimeError, match='exceeds budget'):
+        runtime.encode_snapshot(state)

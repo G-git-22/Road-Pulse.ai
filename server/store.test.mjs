@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createStore } from './store.mjs';
+import { allowSimRequest, authorized } from './auth.mjs';
 
 const now = Date.now();
 const iso = (ms) => new Date(ms).toISOString();
@@ -120,4 +121,106 @@ test('takeDelta only returns what changed since the last call', () => {
   s.ingest(enriched('T1', now), 'kafka');
   assert.equal(s.takeDelta().vehicles.length, 1);
   assert.equal(s.takeDelta().vehicles.length, 0);
+});
+
+test('kafka disconnection and recovery preserves state, clears errors, and deduplicates replays', () => {
+  const s = createStore();
+  s.setKafkaState('connecting');
+  assert.equal(s.snapshot().feed.sources.kafka.state, 'connecting');
+
+  s.setKafkaState('connected');
+  const first = enriched('T1', now, {
+    id: 'evt-1',
+    anomalies: [{ rule: 'harsh_braking', severity: 'HIGH', values: {}, thresholds: {} }],
+  });
+  assert.equal(s.ingest(first, 'kafka'), true);
+
+  // Simulate broker disconnect & crash, then recovery
+  s.setKafkaState('disconnected');
+  assert.equal(s.snapshot().feed.sources.kafka.state, 'disconnected');
+  s.setKafkaState('error', 'Broker transport failure');
+  assert.equal(s.snapshot().feed.sources.kafka.state, 'error');
+  assert.equal(s.snapshot().feed.sources.kafka.error, 'Broker transport failure');
+
+  // Reconnect clears error and preserves prior state while deduplicating replayed offsets
+  s.setKafkaState('connected');
+  assert.equal(s.snapshot().feed.sources.kafka.state, 'connected');
+  assert.equal(s.snapshot().feed.sources.kafka.error, null);
+  assert.equal(s.ingest(first, 'kafka'), true); // re-delivered after reconnect -> deduped
+  assert.equal(s.ingest(enriched('T1', now + 1000, { id: 'evt-2' }), 'kafka'), true);
+
+  const snap = s.snapshot();
+  assert.equal(snap.vehicles.length, 1);
+  assert.equal(snap.events.length, 1);
+  assert.equal(snap.feed.duplicates, 1);
+  assert.equal(snap.history.T1.length, 2);
+});
+
+test('burst load stays bounded within store caps across many vehicles', () => {
+  const s = createStore();
+  const anomaly = [{ rule: 'harsh_braking', severity: 'HIGH', values: {}, thresholds: {} }];
+  for (let i = 0; i < 800; i += 1) {
+    const asset = `T_${i % 40}`;
+    const t = now + i * 100;
+    s.ingest(enriched(asset, t, { id: `burst-${i}`, anomalies: anomaly }), 'kafka');
+  }
+  for (let i = 0; i < 250; i += 1) {
+    s.ingest({ short_topic: 'advisories', data: { advisory_id: `ADV_${i}`, asset_id: `T_${i % 40}`, timestamp: iso(now + i) } }, 'kafka');
+  }
+  for (let i = 0; i < 150; i += 1) {
+    s.ingest({ short_topic: 'dlq', data: { reason: 'bad_gps', received_at: iso(now + i), raw: {} } }, 'kafka');
+  }
+  const snap = s.snapshot();
+  assert.equal(snap.vehicles.length, 40);
+  assert.equal(snap.events.length, 600); // MAX_EVENTS cap
+  assert.equal(snap.advisories.length, 200); // MAX_ADVISORIES cap
+  assert.equal(snap.dlq.length, 100); // MAX_DLQ cap
+  assert.equal(s.takeDelta().vehicles.length, 40);
+});
+
+test('evicts inactive vehicles and history after 30 minutes when fleet exceeds 100', () => {
+  let clock = now;
+  const s = createStore(() => clock);
+  for (let i = 0; i < 101; i += 1) {
+    s.ingest(enriched(`OLD_${i}`, clock, { id: `old-${i}` }), 'kafka');
+  }
+  assert.equal(s.snapshot().vehicles.length, 101);
+
+  // Advance 31 minutes and ingest a new vehicle; all 101 idle vehicles should be evicted
+  clock += 31 * 60 * 1000;
+  s.ingest(enriched('FRESH_1', clock, { id: 'fresh-1' }), 'kafka');
+  const snap = s.snapshot();
+  assert.equal(snap.vehicles.length, 1);
+  assert.equal(snap.vehicles[0].id, 'FRESH_1');
+  assert.equal(snap.history.OLD_0, undefined);
+});
+
+test('authorized and allowSimRequest enforce INGEST_TOKEN on remote requests (403, 401, 200)', () => {
+  const sendJson = (res, code, body) => {
+    res.code = code;
+    res.body = body;
+  };
+  const localReq = { socket: { remoteAddress: '127.0.0.1' }, headers: {} };
+  const remoteNoAuth = { socket: { remoteAddress: '10.0.0.5' }, headers: {} };
+  const remoteBearer = { socket: { remoteAddress: '10.0.0.5' }, headers: { authorization: 'Bearer tok-99' } };
+  const remoteHeader = { socket: { remoteAddress: '10.0.0.5' }, headers: { 'x-webhook-token': 'tok-99' } };
+
+  // Local simulation always allowed even without INGEST_TOKEN
+  assert.equal(allowSimRequest(localReq, {}, sendJson, {}), true);
+
+  // Remote simulation without INGEST_TOKEN configured -> 403
+  const res403 = {};
+  assert.equal(allowSimRequest(remoteNoAuth, res403, sendJson, {}), false);
+  assert.equal(res403.code, 403);
+
+  // Remote simulation with INGEST_TOKEN configured but missing/wrong header -> 401
+  const res401 = {};
+  assert.equal(allowSimRequest(remoteNoAuth, res401, sendJson, { INGEST_TOKEN: 'tok-99' }), false);
+  assert.equal(res401.code, 401);
+  assert.equal(authorized({ headers: { authorization: 'Bearer wrong' } }, { INGEST_TOKEN: 'tok-99' }), false);
+
+  // Valid Bearer or x-webhook-token -> 200 (allowed)
+  assert.equal(allowSimRequest(remoteBearer, {}, sendJson, { INGEST_TOKEN: 'tok-99' }), true);
+  assert.equal(allowSimRequest(remoteHeader, {}, sendJson, { INGEST_TOKEN: 'tok-99' }), true);
+  assert.equal(authorized(remoteBearer, { INGEST_TOKEN: 'tok-99' }), true);
 });

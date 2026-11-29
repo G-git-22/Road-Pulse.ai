@@ -13,6 +13,7 @@ Usage (from the pipeline/ folder):
 import argparse
 import json
 import math
+import os
 import sys
 import time
 import urllib.request
@@ -307,11 +308,20 @@ def check(res):
 
 
 # ------------------------------------------------------------------ console replay
-def post(res, url, speed=1.0):
+def _auth_headers(token=''):
+    """Build JSON request headers, attaching Bearer auth when an ingest token is set."""
+    headers = {'content-type': 'application/json'}
+    if token:
+        headers['Authorization'] = token if token.startswith('Bearer ') else f'Bearer {token}'
+    return headers
+
+
+def post(res, url, speed=1.0, token=''):
     """Replay stage outputs into the console's Simulation view, paced like the real run."""
     t0 = res['t0']
     start = time.time()
     sent = 0
+    headers = _auth_headers(token)
     for emit_t, topic, rec in res['trace']:
         if topic == 'validated':
             continue  # the console reads enriched, like the live Kafka bridge
@@ -320,7 +330,7 @@ def post(res, url, speed=1.0):
             time.sleep(wait)
         env = {'source': SOURCE, 'data_mode': MODE, 'topic': f'scenario-{res["scenario"].key}-{topic}', 'short_topic': topic,
                'received_at': iso(time.time()), 'data': rec}
-        req = urllib.request.Request(url, data=json.dumps(env).encode(), headers={'content-type': 'application/json'})
+        req = urllib.request.Request(url, data=json.dumps(env).encode(), headers=headers)
         urllib.request.urlopen(req, timeout=5).read()
         sent += 1
     return sent
@@ -331,6 +341,7 @@ def main():
     ap.add_argument('--only', nargs='*', help='scenario letters to run (default: all)')
     ap.add_argument('--report', help='write a markdown report to this path')
     ap.add_argument('--post', help='console simulation ingest URL, e.g. http://localhost:8787/api/sim/ingest')
+    ap.add_argument('--token', default=os.environ.get('INGEST_TOKEN', ''), help='Authorization token for remote INGEST_TOKEN-protected servers (defaults to INGEST_TOKEN env var)')
     ap.add_argument('--speed', type=float, default=1.0, help='replay speed for --post (1 = real time)')
     ap.add_argument('--quick', action='store_true', help='short versions (~2 min each) for live demos')
     ap.add_argument('--reset', action='store_true', help='clear the console simulation view before each scenario')
@@ -359,10 +370,11 @@ def main():
         for res in results:
             if args.reset:
                 reset = args.post.rsplit('/', 1)[0] + '/reset'
-                urllib.request.urlopen(urllib.request.Request(reset, data=b'{}', method='POST'), timeout=5).read()
+                req = urllib.request.Request(reset, data=b'{}', headers=_auth_headers(args.token), method='POST')
+                urllib.request.urlopen(req, timeout=5).read()
             print(f'replaying scenario {res["scenario"].key} into {args.post} ...')
             res2 = run(res['scenario'])  # fresh timestamps so the console sees them as current
-            print('  sent', post(res2, args.post, args.speed), 'records')
+            print('  sent', post(res2, args.post, args.speed, args.token), 'records')
     sys.exit(0 if all(ok for _, _, ok, _ in rows) else 1)
 
 

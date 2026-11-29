@@ -4,6 +4,8 @@
 // whether it came through the webhook (push) or the Kafka bridge (pull).
 
 const HISTORY_MS = 15 * 60 * 1000; // per-vehicle trace kept for the charts
+const VEHICLE_IDLE_MS = 30 * 60 * 1000; // evict inactive vehicles when fleet exceeds MAX_VEHICLES
+const MAX_VEHICLES = 100;
 const MAX_EVENTS = 600;
 const MAX_ADVISORIES = 200;
 const MAX_DLQ = 100;
@@ -24,7 +26,7 @@ const timeOf = (iso) => {
   return Number.isFinite(t) ? t : null;
 };
 
-export function createStore() {
+export function createStore(nowFn = Date.now) {
   const vehicles = new Map(); // asset -> state
   const history = new Map(); // asset -> [[t, speed, risk, severityCode]]
   const events = new Map(); // id -> safety event (insertion ordered)
@@ -78,7 +80,7 @@ export function createStore() {
       rejected += 1;
       return false;
     }
-    const now = Date.now();
+    const now = nowFn();
     const src = sources[via] || sources.webhook;
     src.last = now;
     src.count += 1;
@@ -107,16 +109,34 @@ export function createStore() {
         riskScore: num(rp.analysis?.risk_score),
       };
     }
-    else if (topic === 'driver-risks') onDriverRisk(d);
+    else if (topic === 'driver-risks') onDriverRisk(d, now);
     else if (topic === 'risk-episodes') onEpisode(d);
     else if (topic === 'advisories') onAdvisory(d);
     else if (topic === 'dlq') onDlq(d, now);
     return true;
   }
 
-  function vehicleFor(asset) {
+  function evictInactiveVehicles(now) {
+    if (vehicles.size <= MAX_VEHICLES) return;
+    const cutoff = now - VEHICLE_IDLE_MS;
+    for (const [id, v] of vehicles) {
+      const seenAt = v.lastSeen ?? v.t ?? 0;
+      if (seenAt < cutoff) {
+        vehicles.delete(id);
+        history.delete(id);
+        pending.vehicles.delete(id);
+        delete pending.points[id];
+        for (const k of driverOpen.keys()) {
+          if (k.startsWith(`${id}|`)) driverOpen.delete(k);
+        }
+      }
+    }
+  }
+
+  function vehicleFor(asset, now = Date.now()) {
     let v = vehicles.get(asset);
     if (!v) {
+      evictInactiveVehicles(now);
       v = { id: asset, risk: 0, severity: 'NONE', anomalies: [], conditions: [], driver: {} };
       vehicles.set(asset, v);
       history.set(asset, []);
@@ -132,7 +152,7 @@ export function createStore() {
     if (seen(`${enriched ? 'e' : 'v'}|${eventId}`)) return;
     const t = rp.event_time ? Math.round(rp.event_time * 1000) : timeOf(d.timestamp);
     if (t == null) return;
-    const v = vehicleFor(asset);
+    const v = vehicleFor(asset, now);
     const newest = !v.t || t >= v.t;
     if (newest) {
       const dm = d.driver_monitoring || null;
@@ -234,13 +254,13 @@ export function createStore() {
     }
   }
 
-  function onDriverRisk(d) {
+  function onDriverRisk(d, now) {
     const asset = d.asset_id;
     if (!asset || !d.condition) return;
     const key = `${asset}|${d.condition}`;
     const t = timeOf(d.timestamp);
     const since = timeOf(d.since) ?? t;
-    const v = vehicleFor(asset);
+    const v = vehicleFor(asset, now);
     if (d.status === 'CLEARED') {
       const id = driverOpen.get(key);
       if (id && events.has(id)) {
@@ -381,7 +401,7 @@ export function createStore() {
   }
 
   function feed() {
-    const now = Date.now();
+    const now = nowFn();
     const perTopic = {};
     for (const [name, s] of Object.entries(topics)) {
       while (s.arrivals.length && s.arrivals[0] < now - RATE_WINDOW_MS) s.arrivals.shift();

@@ -12,7 +12,7 @@ Status as of 2026-11-29. Items marked **TODO** need the team.
 | Public GitHub repository | Done: https://github.com/G-git-22/Road-Pulse.ai |
 | Final commit SHA | See latest commit on `main` (`git log -1` on `https://github.com/G-git-22/Road-Pulse.ai`) |
 | README, architecture, reproduction steps | Done: `README.md`, `docs/ARCHITECTURE.md` |
-| Technical write-up | Partly: architecture and test evidence in `docs/`; a narrative write-up is **TODO** if the rulebook requires one |
+| Technical write-up | Done: `docs/TECHNICAL-WRITEUP.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/TEST-EVIDENCE.md` |
 | Demo video ≤ 5 minutes | **TODO**: script in `docs/DEMO.md` |
 | Third-party code and assets | Disclose: React, Vite, Leaflet, kafkajs, Inter font (OFL), OpenStreetMap tiles (ODbL attribution shown), confluent-kafka, pydantic, h3 |
 | AI assistance disclosure | Done: AI coding assistants (Claude / Anthropic and Antigravity / Google DeepMind) were used to help author code, cloud connector updates, and documentation |

@@ -81,6 +81,19 @@ def with_retries(what, action):
             time.sleep(backoff(attempt))
 
 
+def encode_snapshot(state, saved_at_ns=None):
+    """Compress and validate a stage state snapshot against MAX_STATE_BYTES."""
+    blob = zlib.compress(encode({'saved_at': saved_at_ns if saved_at_ns is not None else time.time_ns(), 'state': state}), 3)
+    if len(blob) > MAX_STATE_BYTES:
+        raise RuntimeError(f'state snapshot {len(blob)} bytes exceeds budget {MAX_STATE_BYTES}')
+    return blob
+
+
+def decode_snapshot(blob):
+    """Decompress and parse a stage state snapshot produced by encode_snapshot."""
+    return json.loads(zlib.decompress(blob))
+
+
 def restore(settings):
     """Read the newest snapshot for this stage from the state topic (bounded by its retention)."""
     consumer = Consumer({**settings, 'group.id': GROUP_PREFIX + STAGE + '-restore',
@@ -111,7 +124,7 @@ def restore(settings):
                     continue
                 raise KafkaException(msg.error())
             if msg.key() == STAGE.encode():
-                snap = json.loads(zlib.decompress(msg.value()))
+                snap = decode_snapshot(msg.value())
                 if best is None or snap['saved_at'] > best['saved_at']:
                     best = snap
             if msg.offset() >= ends.get(msg.partition(), 0) - 1:
@@ -200,9 +213,7 @@ def run():
     def checkpoint():
         if not pending_offsets:
             return
-        blob = zlib.compress(encode({'saved_at': time.time_ns(), 'state': state}), 3)
-        if len(blob) > MAX_STATE_BYTES:
-            raise RuntimeError(f'state snapshot {len(blob)} bytes exceeds budget {MAX_STATE_BYTES}')
+        blob = encode_snapshot(state)
         errors = []
         producer.produce(STATE_TOPIC, key=STAGE.encode(), value=blob,
                          on_delivery=lambda err, _m: errors.append(err) if err else None)

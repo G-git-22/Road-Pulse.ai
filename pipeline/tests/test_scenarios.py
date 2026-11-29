@@ -56,3 +56,23 @@ def test_advisory_not_sent_to_trucks_already_in_the_evidence():
         # earlier may still brake there later and become evidence itself (TRUCK_04 in H)
         assert adv['asset_id'] not in adv['hazard']['contributing_assets']
         assert adv['distance_m'] <= 1500 and adv['closing_m'] > 0
+
+
+def test_post_attaches_bearer_token_when_provided(monkeypatch):
+    seen = []
+
+    class _Resp:
+        def read(self):
+            return b'{"accepted":1}'
+
+    def fake_urlopen(req, timeout=5):
+        seen.append(dict(req.header_items()))
+        return _Resp()
+
+    monkeypatch.setattr(sc.urllib.request, 'urlopen', fake_urlopen)
+    res = sc.run(QUICK['B'])
+    sent = sc.post(res, 'https://example.com/api/sim/ingest', speed=10_000.0, token='secret-123')
+    assert sent > 0
+    assert all(h.get('Authorization') == 'Bearer secret-123' for h in seen)
+    assert sc._auth_headers('Bearer already-prefixed')['Authorization'] == 'Bearer already-prefixed'
+    assert 'Authorization' not in sc._auth_headers('')

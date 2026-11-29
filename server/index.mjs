@@ -6,6 +6,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createStore } from './store.mjs';
 import { startKafkaBridge } from './kafka.mjs';
+import { allowSimRequest, authorized } from './auth.mjs';
 
 const env = process.env;
 const PORT = Number(env.PORT || 8787);
@@ -15,7 +16,6 @@ const store = createStore(); // live data from Condense
 let sim = createStore(); // labelled SIMULATION scenarios, kept apart from live data
 const clients = new Set(); // { res, mode }
 const storeFor = (mode) => (mode === 'sim' ? sim : store);
-const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -34,26 +34,6 @@ function sendJson(res, code, body) {
   res.end(JSON.stringify(body));
 }
 
-function authorized(req) {
-  const token = env.INGEST_TOKEN;
-  if (!token) return true;
-  const header = String(req.headers.authorization || req.headers['x-webhook-token'] || '');
-  return header === token || header === `Bearer ${token}`;
-}
-
-function allowSimRequest(req, res) {
-  if (isLocal(req)) return true;
-  if (!env.INGEST_TOKEN) {
-    sendJson(res, 403, { error: 'Remote simulation requires INGEST_TOKEN to be configured on the server' });
-    return false;
-  }
-  if (!authorized(req)) {
-    sendJson(res, 401, { error: 'Missing or wrong ingest token' });
-    return false;
-  }
-  return true;
-}
-
 async function readBody(req) {
   const chunks = [];
   let size = 0;
@@ -66,7 +46,7 @@ async function readBody(req) {
 }
 
 async function handleIngest(req, res, target = store, via = 'webhook') {
-  if (target === store && !authorized(req)) return sendJson(res, 401, { error: 'Missing or wrong ingest token' });
+  if (target === store && !authorized(req, env)) return sendJson(res, 401, { error: 'Missing or wrong ingest token' });
   let payload;
   try {
     payload = JSON.parse(await readBody(req));
@@ -138,11 +118,11 @@ const server = createServer(async (req, res) => {
     const mode = url.searchParams.get('mode') === 'sim' ? 'sim' : 'live';
     if (path === '/api/condense/ingest' && req.method === 'POST') return await handleIngest(req, res);
     if (path === '/api/sim/ingest' && req.method === 'POST') {
-      if (!allowSimRequest(req, res)) return;
+      if (!allowSimRequest(req, res, sendJson, env)) return;
       return await handleIngest(req, res, sim, 'simulation');
     }
     if (path === '/api/sim/reset' && req.method === 'POST') {
-      if (!allowSimRequest(req, res)) return;
+      if (!allowSimRequest(req, res, sendJson, env)) return;
       sim = createStore();
       const snap = `data: ${JSON.stringify(sim.snapshot())}\n\n`;
       for (const c of clients) if (c.mode === 'sim') c.res.write(snap);

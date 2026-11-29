@@ -3,7 +3,7 @@
 Executed on 2026-11-29 on the developer laptop:
 
 - `pipeline> .venv\Scripts\python -m pytest -q` → **43 passed** (stage unit tests in `test_pipeline.py`, scenarios A–H in full and quick form, and labelling, traceability and advisory checks in `test_scenarios.py`).
-- `npm test` (console server, node:test) → **8 passed**.
+- `npm test` (console server, node:test) → **12 passed** (including disconnection/recovery, burst-load caps, >30 min inactive vehicle eviction, and `INGEST_TOKEN` 401/403/200 auth tests).
 - `pipeline> python scenarios.py --report ../docs/scenario-report.md` → A–H **PASS** (see `scenario-report.md`).
 - Simulation replay into the running console (`--quick --only B C H --post …`): observed in the UI as described in the demo script.
 
@@ -33,7 +33,7 @@ Scenario tests run the **real stage code** in memory with a simulated clock; the
 | 20 | Advisory delivery | Console Safety Relay page (shown → acknowledged) | Manual check only; no in-cab channel exists |
 | 21 | Advisory acknowledgement | Console Safety Relay page | Manual check only |
 | 22 | Subsequent telemetry | Console response column (speed 30 s before/after) | Manual check only; the slowdown in H is scripted, so it proves the measurement, not a real driver response |
-| 23 | Backend disconnection and recovery | Stage runtime state snapshots + commit-after-ack (design); console SSE auto-reconnect | **Not automatically tested** |
+| 23 | Backend disconnection and recovery | `kafka disconnection and recovery…` & `burst load…` (`server/store.test.mjs`); `test_runtime_snapshot_zlib_round_trip_and_budget` (`pipeline/tests/test_pipeline.py`); stage runtime state snapshots + commit-after-ack; console SSE auto-reconnect | Pass (store recovery, burst caps, and zlib snapshot round-trip); live broker disconnect not automated |
 | 24 | Condense input/output verification | Live: CTF1–4 logs and console end-to-end trace | Verified manually on 28–29 Nov; no automated test |
 
-Known gaps: no automated end-to-end test through Kafka (needs credentials and would write to shared topics); no load test.
+Known gaps: no automated end-to-end test through a live Kafka cluster (needs credentials and would write to shared topics).
