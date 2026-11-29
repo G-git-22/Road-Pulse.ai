@@ -111,6 +111,12 @@ export interface Episode {
   updated: number;
   windowS: number | null;
   thresholds: Record<string, unknown>;
+  propagation?: { adjacent_active_episodes?: number; adjacent_cells?: string[]; shockwave_detected?: boolean; growth_rate_veh_per_min?: number } | null;
+  fingerprint?: { pattern_label?: string; families_present?: string[]; cross_family_vehicles?: number; dominant_family?: string } | null;
+  confidence?: { category?: string; supporting_observations?: number; contradictory_observations?: number; missing_evidence?: string[]; explanation?: string } | null;
+  trajectory?: { stage?: string; affected_trend?: string; affected_delta?: number } | null;
+  counterfactual?: { currently_elevated?: boolean; decisive_vehicle?: string | null; would_remain_elevated_without_top?: boolean; vehicles_needed_to_elevate?: number; explanation?: string } | null;
+  memory?: { is_recurring_location?: boolean; prior_episode_count?: number; last_elevated_at?: string | null; recurring_families?: string[]; note?: string } | null;
   evidence: EpisodeEvidence[];
 }
 
@@ -129,6 +135,9 @@ export interface Advisory {
   hazardTypes: string[];
   hazardSeverity?: Severity;
   explanation?: string;
+  priority?: string;
+  explanationMessage?: string | null;
+  relevanceFactors?: Record<string, unknown> | null;
 }
 
 export interface DeadLetter {

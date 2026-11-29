@@ -76,3 +76,13 @@ def test_post_attaches_bearer_token_when_provided(monkeypatch):
     assert all(h.get('Authorization') == 'Bearer secret-123' for h in seen)
     assert sc._auth_headers('Bearer already-prefixed')['Authorization'] == 'Bearer already-prefixed'
     assert 'Authorization' not in sc._auth_headers('')
+
+
+def test_counterfactual_leave_one_out_reflects_elevated_threshold():
+    res = sc.run(QUICK['I'])
+    elevated = [e for e in res['out']['risk-episodes'] if e['status'] == 'ELEVATED']
+    assert elevated
+    cf = elevated[-1]['counterfactual']
+    assert cf['currently_elevated'] is True
+    assert cf['decisive_vehicle'] is not None
+    assert cf['would_remain_elevated_without_top'] is False

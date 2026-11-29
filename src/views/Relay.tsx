@@ -76,6 +76,12 @@ export function Relay({ now }: { now: number }) {
                         <button type="button" className="see-all" style={{ color: 'var(--ink)' }} onClick={() => go('risk', a.episodeId)}>
                           {a.hazardTypes.map(eventName).join(', ') || 'Hazard'}
                         </button>
+                        {a.priority && a.priority !== 'STANDARD' && (
+                          <div style={{ marginTop: 4 }}>
+                            <Chip tone={a.priority === 'URGENT_SHOCKWAVE' ? 'high' : 'med'}>{a.priority}</Chip>
+                          </div>
+                        )}
+                        {a.explanationMessage && <div className="muted" style={{ fontSize: 12, marginTop: 4, maxWidth: '42ch' }}>{a.explanationMessage}</div>}
                       </td>
                       <td className="num">
                         {a.distanceM != null ? `${Math.round(a.distanceM)} m` : '—'} · {a.etaS != null ? `${Math.round(a.etaS)} s` : '—'}

@@ -334,6 +334,12 @@ export function createStore(nowFn = Date.now) {
       updated: timeOf(d.processed_at) ?? Date.now(),
       windowS: num(d.window_seconds),
       thresholds: d.thresholds || {},
+      propagation: d.propagation || null,
+      fingerprint: d.fingerprint || null,
+      confidence: d.confidence || null,
+      trajectory: d.trajectory || null,
+      counterfactual: d.counterfactual || null,
+      memory: d.memory || null,
       evidence: (d.evidence || []).slice(-12).map((e) => ({
         asset: e.asset_id,
         at: timeOf(e.observed_at),
@@ -368,6 +374,9 @@ export function createStore(nowFn = Date.now) {
       hazardTypes: d.hazard?.anomaly_types || [],
       hazardSeverity: d.hazard?.severity,
       explanation: d.hazard?.explanation,
+      priority: d.priority || 'STANDARD',
+      explanationMessage: d.explanation_message || null,
+      relevanceFactors: d.relevance_factors || null,
     });
     pending.advisories.add(id);
     trim(advisories, MAX_ADVISORIES);

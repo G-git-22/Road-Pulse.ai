@@ -246,6 +246,45 @@ function Passport({ e, now }: { e: Episode; now: number }) {
           ))}
         </div>
         {e.explanation && <p style={{ maxWidth: '80ch' }}>{e.explanation}</p>}
+        {(e.fingerprint || e.confidence || e.trajectory || e.counterfactual || e.memory) && (
+          <div className="stat-grid">
+            {e.fingerprint && (
+              <div className="stat">
+                <div className="k">Hazard fingerprint</div>
+                <div className="v" style={{ fontSize: 14 }}>{e.fingerprint.pattern_label}</div>
+                <div className="s">{(e.fingerprint.families_present || []).join(' + ')} · {e.fingerprint.cross_family_vehicles} trucks</div>
+              </div>
+            )}
+            {e.confidence && (
+              <div className="stat">
+                <div className="k">Confidence &amp; fusion</div>
+                <div className="v" style={{ fontSize: 14 }}>{e.confidence.category}</div>
+                <div className="s">{e.confidence.supporting_observations} supporting vs {e.confidence.contradictory_observations} unaffected</div>
+              </div>
+            )}
+            {e.trajectory && (
+              <div className="stat">
+                <div className="k">Risk trajectory</div>
+                <div className="v" style={{ fontSize: 14 }}>{e.trajectory.stage}</div>
+                <div className="s">trend {e.trajectory.affected_trend}{e.propagation?.shockwave_detected ? ' · shockwave' : ''}</div>
+              </div>
+            )}
+            {e.counterfactual && (
+              <div className="stat">
+                <div className="k">Counterfactual</div>
+                <div className="v" style={{ fontSize: 14 }}>{e.counterfactual.decisive_vehicle ? `Decisive: ${e.counterfactual.decisive_vehicle}` : 'Not decisive'}</div>
+                <div className="s">{e.counterfactual.explanation}</div>
+              </div>
+            )}
+            {e.memory && (
+              <div className="stat">
+                <div className="k">Road risk memory</div>
+                <div className="v" style={{ fontSize: 14 }}>{e.memory.is_recurring_location ? `Recurring (${e.memory.prior_episode_count} prior)` : 'First observed'}</div>
+                <div className="s">historical context only (never triggers alerts)</div>
+              </div>
+            )}
+          </div>
+        )}
         <div className="g-two">
           <div className="stack" style={{ gap: 10 }}>
             <div className="stat-grid">

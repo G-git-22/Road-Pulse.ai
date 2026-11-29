@@ -28,7 +28,8 @@ def process(event, state, now, meta=None):
                                  'episode_id', 'status', 'severity', 'evidence_level', 'risk_score',
                                  'anomaly_types', 'risk_attribution', 'unique_affected_vehicles',
                                  'total_observed_vehicles', 'affected_ratio', 'geo_cell_id', 'location',
-                                 'contributing_assets', 'propagation', 'explanation') if k in event}}
+                                 'contributing_assets', 'propagation', 'fingerprint', 'confidence',
+                                 'trajectory', 'explanation') if k in event}}
             return [x for asset in list(vehicles) for x in _check(asset, eid, state, now)]
         episodes.pop(eid, None)  # WATCH / STALE / NORMAL: no longer an advisory trigger
         return []
@@ -69,11 +70,26 @@ def _check(asset, eid, state, now):
     sent[key] = now
     eta = dist / (v['speed'] / 3.6)
     rec = ep['record']
+    conf_cat = (rec.get('confidence') or {}).get('category', rec.get('evidence_level', 'HIGH'))
+    fp_label = (rec.get('fingerprint') or {}).get('pattern_label', 'COLLECTIVE_HAZARD')
+    n_aff = rec.get('unique_affected_vehicles', 0)
+    n_obs = rec.get('total_observed_vehicles', 0)
+    shockwave = bool((rec.get('propagation') or {}).get('shockwave_detected'))
+    priority = 'URGENT_SHOCKWAVE' if shockwave else ('HIGH_CONFIDENCE' if conf_cat == 'HIGH_CORROBORATED' else 'STANDARD')
+    msg = (f'Potential {", ".join(rec.get("anomaly_types", [])) or "road"} hazard ahead ({fp_label}). '
+           f'{n_aff} of {n_obs} independent vehicles reported compatible signals in H3 cell {rec.get("geo_cell_id")}. '
+           f'Approaching at {round(dist)} m, ETA ~{round(eta)} s (confidence: {conf_cat}).')
     return [('advisories', asset, {
         'schema_version': '1.0', 'event_type': 'hazard_advisory',
         'advisory_id': stable_id(asset, eid, int(now // COOLDOWN_S)),
         'advisory_type': 'PROXIMITY_POTENTIAL_HAZARD',
-        'priority': 'URGENT_SHOCKWAVE' if (rec.get('propagation') or {}).get('shockwave_detected') else 'STANDARD',
+        'priority': priority,
+        'explanation_message': msg,
+        'relevance_factors': {
+            'distance_m': r(dist, 1), 'relative_bearing_deg': r(rel, 2),
+            'speed_kmh': v['speed'], 'closing_m': r(prev[0] - dist, 1),
+            'eta_seconds': r(eta, 1), 'confidence_category': conf_cat,
+        },
         'note': 'Proximity-based potential hazard advisory; no route data, not a route-specific warning.',
         'asset_id': asset, 'episode_id': eid, 'timestamp': v['ts'], 'issued_at': iso(now),
         'vehicle': {'location': {'latitude': v['lat'], 'longitude': v['lon']}, 'speed_kmh': v['speed'],

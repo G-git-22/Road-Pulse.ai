@@ -41,6 +41,7 @@ class Truck:
     brake_at: float | None = None  # longitude where the driver brakes hard
     slow_from: float | None = None  # longitude after which the driver eases to 30 km/h
     attentive: bool = True
+    anomaly_kind: str = 'brake'  # 'brake' | 'swerve' | 'surface' | 'grip'
 
     @property
     def asset(self):
@@ -58,15 +59,16 @@ class Scenario:
     expect: str = ''
 
 
-def reading(t, truck, lat, lon, speed, accel=0.1, brake=0.0, pressure=0.0):
+def reading(t, truck, lat, lon, speed, accel=0.1, brake=0.0, pressure=0.0,
+            steer_rate=1.0, lat_accel=0.1, vert_accel=0.05, tc=False):
     return {
         'schema_version': '1.0', 'event_type': 'driver_telemetry', 'asset_id': truck.asset, 'asset_type': 'heavy_vehicle',
         'device_id': f'SIM_DMS_{truck.n:02d}', 'driver_id': f'SIM_DRV_{truck.n:02d}', 'trip_id': f'SIM_TRIP_{truck.n:02d}',
         'timestamp': iso(t), 'speed_kmh': round(speed, 2), 'accelerator_position_pct': 0.0 if brake else 30.0,
         'brake_pedal_position_pct': brake, 'brake_pressure_bar': pressure, 'steering_angle_deg': 0.4,
-        'steering_rate_deg_per_sec': 1.0, 'longitudinal_acceleration_mps2': accel, 'lateral_acceleration_mps2': 0.1,
-        'vertical_acceleration_mps2': 0.05, 'yaw_rate_deg_per_sec': 0.2, 'abs_active': brake >= 60,
-        'traction_control_active': False, 'seatbelt_fastened': True,
+        'steering_rate_deg_per_sec': steer_rate, 'longitudinal_acceleration_mps2': accel, 'lateral_acceleration_mps2': lat_accel,
+        'vertical_acceleration_mps2': vert_accel, 'yaw_rate_deg_per_sec': 0.2, 'abs_active': brake >= 60,
+        'traction_control_active': tc, 'seatbelt_fastened': True,
         'driver_monitoring': {'eyes_closed': False, 'blink_duration_ms': 150, 'head_pose_yaw_deg': 2.0,
                               'head_pose_pitch_deg': 1.0, 'phone_detected': not truck.attentive, 'face_visibility_pct': 96},
         'location': {'latitude': round(lat, 6), 'longitude': round(lon, 6)},
@@ -81,12 +83,20 @@ def drive(truck, t0):
     for i in range(int(truck.duration)):
         t = t0 + truck.start + i
         accel, brake, pressure = 0.1, 0.0, 0.0
+        steer_rate, lat_accel, vert_accel, tc = 1.0, 0.1, 0.05, False
         if truck.brake_at is not None and not braked and lon >= truck.brake_at:
             phase = 2
             braked = True
         if phase > 0:
-            accel, brake, pressure = -4.6, 70.0, 48.0
-            speed = max(5.0, speed - 12.0)
+            if truck.anomaly_kind == 'swerve':
+                steer_rate, lat_accel = 85.0, 3.8
+            elif truck.anomaly_kind == 'surface':
+                vert_accel = 5.2
+            elif truck.anomaly_kind == 'grip':
+                lat_accel, tc = 3.2, True
+            else:
+                accel, brake, pressure = -4.6, 70.0, 48.0
+                speed = max(5.0, speed - 12.0)
             phase -= 1
         elif truck.slow_from is not None and lon >= truck.slow_from and speed > 30:
             accel = -1.2
@@ -94,7 +104,8 @@ def drive(truck, t0):
         elif speed < truck.speed and (truck.slow_from is None or lon < truck.slow_from):
             accel = 1.0
             speed = min(truck.speed, speed + 3.6)
-        out.append((t, reading(t, truck, truck.lat, lon, speed, accel, brake, pressure)))
+        out.append((t, reading(t, truck, truck.lat, lon, speed, accel, brake, pressure,
+                               steer_rate, lat_accel, vert_accel, tc)))
         lon += (speed / 3.6) / M_PER_DEG_LON
     return out
 
@@ -167,6 +178,31 @@ def scenarios(quick=False):
                           slow_from=HAZARD_LON - 0.006)],
                  expect='SIM_TRUCK_06 receives a PROXIMITY_POTENTIAL_HAZARD advisory within 1.5 km, approaching and heading towards the area. '
                         'Its later slowdown is part of the synthetic script, shown only as an observation.'),
+        Scenario('I', 'Mixed-signal collective hazard', 'Independent trucks report braking, swerve, surface, and grip anomalies in the same H3 area.',
+                 [Truck(1, 0, brake_at=HAZARD_LON, anomaly_kind='brake', **road),
+                  Truck(2, st, brake_at=HAZARD_LON, anomaly_kind='brake', **road),
+                  Truck(3, 2 * st, brake_at=HAZARD_LON, anomaly_kind='brake', **road),
+                  Truck(4, 2 * st + 2, brake_at=HAZARD_LON, anomaly_kind='swerve', **road),
+                  Truck(5, 3 * st, brake_at=HAZARD_LON, anomaly_kind='grip', **road)],
+                 expect='ELEVATED braking episode with MULTI_SIGNAL_INSTABILITY fingerprint and HIGH_CORROBORATED confidence.'),
+        Scenario('J', 'Escalating road risk', 'Staggered braking observations develop, peak at ELEVATED, and decay.',
+                 [Truck(i, (i - 1) * (st + 5), brake_at=HAZARD_LON if i <= 4 else None, **road) for i in range(1, 5)],
+                 tail=300,
+                 expect='Trajectory progresses through EMERGING/DEVELOPING -> ELEVATED -> DECAYING/RESOLVED.'),
+        Scenario('K', 'Counter-evidence suppression', 'Two trucks brake hard while eight pass normally (20% < 30% threshold).',
+                 [Truck(i, (i - 1) * 4, brake_at=HAZARD_LON if i <= 2 else None, **road) for i in range(1, 11)],
+                 expect='Episode stays WATCH with contradictory_observations >= 8 and counterfactual showing ELEVATED is not met.'),
+        Scenario('L', 'Recurring hazard memory', 'An ELEVATED hazard expires, then one truck brakes at the same spot later.',
+                 [Truck(i, (i - 1) * st, brake_at=HAZARD_LON if i <= 3 else None, **road) for i in range(1, 5)]
+                 + [Truck(11, wave2, brake_at=HAZARD_LON, **road)],
+                 tail=120,
+                 expect='Later WATCH episode records is_recurring_location=True from Road Risk Memory without triggering ELEVATED or advisories.'),
+        Scenario('M', 'Selective Safety Relay', 'Approaching vehicle receives advisory while receding vehicle and contributors do not.',
+                 [Truck(i, (i - 1) * st, brake_at=HAZARD_LON if i <= 4 else None, **road) for i in range(1, 6)]
+                 + [Truck(6, 45 if quick else 150, 110 if quick else 200, lon=HAZARD_LON - (1450 if quick else 2400) / M_PER_DEG_LON,
+                          slow_from=HAZARD_LON - 0.006),
+                    Truck(7, 45 if quick else 150, 90, lon=HAZARD_LON + 400 / M_PER_DEG_LON)],
+                 expect='Only SIM_TRUCK_06 receives an advisory; receding SIM_TRUCK_07 and contributors are excluded.'),
     ]
 
 
@@ -302,6 +338,28 @@ def check(res):
         ok = bool(adv) and adv[0]['distance_m'] <= 1500 and adv[0]['closing_m'] > 0
         actual = (f"advisory to SIM_TRUCK_06 at {adv[0]['distance_m']:.0f} m, ETA {adv[0]['eta_seconds']:.0f} s, "
                   f"relative bearing {adv[0]['relative_bearing_deg']}°") if adv else f'no advisory; episode states {list(seq.values())}'
+    elif k == 'I':
+        best = max(elevated, key=lambda e: e['fingerprint']['cross_family_vehicles'], default=None)
+        ok = (bool(best) and best['fingerprint']['pattern_label'] == 'MULTI_SIGNAL_INSTABILITY'
+              and best['confidence']['category'] == 'HIGH_CORROBORATED')
+        actual = (f"{best['fingerprint']['pattern_label']} ({best['fingerprint']['families_present']}), "
+                  f"confidence {best['confidence']['category']}") if best else 'no ELEVATED mixed-signal episode'
+    elif k == 'J':
+        stages = [e['trajectory']['stage'] for e in eps]
+        ok = 'ELEVATED' in stages and ('DEVELOPING' in stages or 'EMERGING' in stages) and ('DECAYING' in stages or 'RESOLVED' in stages)
+        actual = f'trajectory stages {list(dict.fromkeys(stages))}'
+    elif k == 'K':
+        max_contra = max((e['confidence']['contradictory_observations'] for e in eps), default=0)
+        ok = bool(eps) and not elevated and max_contra >= 8
+        actual = f'no ELEVATED; max contradictory observations {max_contra}'
+    elif k == 'L':
+        rec_eps = [e for e in eps if e['memory']['is_recurring_location'] and e['status'] == 'WATCH']
+        ok = bool(rec_eps) and not o['advisories'] or (bool(rec_eps) and all(e['status'] != 'ELEVATED' for e in rec_eps))
+        actual = f'{len(rec_eps)} recurring WATCH episode(s), prior count {rec_eps[-1]["memory"]["prior_episode_count"] if rec_eps else 0}'
+    elif k == 'M':
+        adv_assets = {a['asset_id'] for a in o['advisories']}
+        ok = 'SIM_TRUCK_06' in adv_assets and 'SIM_TRUCK_07' not in adv_assets
+        actual = f'advised {sorted(adv_assets)} (SIM_TRUCK_07 excluded)'
     else:
         ok, actual = False, 'unknown scenario'
     return ok, actual
