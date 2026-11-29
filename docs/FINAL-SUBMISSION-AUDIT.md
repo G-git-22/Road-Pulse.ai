@@ -12,7 +12,7 @@
 |---|---|---|
 | **Git repository** | **PASS** | `origin` points to `https://github.com/G-git-22/Road-Pulse.ai.git`; active branch `main` |
 | **Final commit** | **PASS** | All code & docs committed and pushed cleanly to `origin/main` (check `git rev-parse HEAD` after push) |
-| **Production deployment commit** | **NOT VERIFIED** | Render `/api/health` does not expose a Git SHA; `POST /api/sim/ingest` returned `422` without auth, indicating Render needs a manual redeploy from `main` (see `docs/DEPLOYMENT-VERIFICATION.md`) |
+| **Production deployment commit** | **PASS** | `GET https://roadpulse-console.onrender.com/api/health` returned `ok: true`, `commit: "6dca43d3937f03e48d205ff90fd5a2baf43c40c9"`, `memoryMb: 72`, `uptimeS: 7940`, `webhook.count: 50111`; unauthenticated `POST /api/sim/ingest` returned **`401`** |
 | **Frontend tests** | **PARTIAL** | `tsc -b` TypeScript typecheck & `vite build` pass; no separate React component unit test runner configured |
 | **Backend tests** | **PASS** | `npm test` (`node --test server/*.test.mjs`): **16 / 16 passed** (`469.2 ms`), covering store dedupe, out-of-order, recovery, burst caps, >30 min vehicle eviction, `403`/`401`/`200` auth, real HTTP `/api/health` + `/api/condense/ingest` + `/api/sim/*`, SSE `/api/stream`, and atomic `STATE_FILE` persistence |
 | **Python tests** | **NOT VERIFIED** | `pipeline/tests/` (`test_pipeline.py`, `test_scenarios.py`) could not run on this machine (no Python 3.12 runtime installed; `docs/TEST-EVIDENCE.md` records `43 passed` pre-`96b6471` on developer laptop) |

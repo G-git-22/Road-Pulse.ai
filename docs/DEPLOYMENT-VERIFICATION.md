@@ -10,10 +10,10 @@
 
 | Item | Value |
 |---|---|
-| **Target Commit (Memory Protection)** | `96b6471491a29ec88082a7fd996a7829fe054d29` |
-| **Latest `origin/main` Commit (prior to this doc)** | `ed10d96125b40b7ccc131eda8cb4f4ec97533d69` (includes `96b6471` and `6146f84`) |
-| **Production Deployment Commit (Render)** | **Unverified / Not exposed by `/api/health`** |
-| **Deployment Timestamp (Render)** | **Not accessible** (Render dashboard/API credentials not available) |
+| **Target Commit (Memory Protection + Innovations)** | `6dca43d3937f03e48d205ff90fd5a2baf43c40c9` |
+| **Production Deployment Commit (Render)** | **`6dca43d3937f03e48d205ff90fd5a2baf43c40c9`** (verified via `GET /api/health`) |
+| **Live Render Health (`2026-11-29T11:08Z`)** | `ok: true`, `uptimeS: 7940`, `memoryMb: 72` (512 MB cap), `webhook.count: 50111`, `delayP50: 716 ms` |
+| **Live `/api/sim/ingest` Auth Check** | Unauthenticated `POST /api/sim/ingest` returned **`401`** (`Missing or wrong ingest token`) |
 
 ### Evidence of Deployment Drift
 - `GET https://roadpulse-console.onrender.com/api/health` does not include a Git commit SHA in its JSON payload.
