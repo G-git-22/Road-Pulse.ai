@@ -68,8 +68,8 @@ def test_end_to_end_event_id_traceability_across_ctf1_to_ctf4():
     assert elevated_ep['processed_at']
 
     advisory.process(elevated_ep, ads, T0 + 3.0)
-    app1 = quality.process(_sample(t=T0 + 3.1, asset='TRUCK_APP', lon=80.205, accel=0.1, brake=0.0, pressure=0.0), qs, T0 + 3.15)[0][2]
-    app2 = quality.process(_sample(t=T0 + 4.1, asset='TRUCK_APP', lon=80.206, accel=0.1, brake=0.0, pressure=0.0), qs, T0 + 4.15)[0][2]
+    app1 = quality.process(_sample(t=T0 + 3.1, asset='TRUCK_APP', lon=80.20500, accel=0.1, brake=0.0, pressure=0.0), qs, T0 + 3.15)[0][2]
+    app2 = quality.process(_sample(t=T0 + 4.1, asset='TRUCK_APP', lon=80.20515, accel=0.1, brake=0.0, pressure=0.0), qs, T0 + 4.15)[0][2]
     advisory.process(app1, ads, T0 + 3.2)
     advs = advisory.process(app2, ads, T0 + 4.2)
     assert len(advs) == 1
