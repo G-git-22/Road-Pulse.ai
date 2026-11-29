@@ -41,6 +41,19 @@ function authorized(req) {
   return header === token || header === `Bearer ${token}`;
 }
 
+function allowSimRequest(req, res) {
+  if (isLocal(req)) return true;
+  if (!env.INGEST_TOKEN) {
+    sendJson(res, 403, { error: 'Remote simulation requires INGEST_TOKEN to be configured on the server' });
+    return false;
+  }
+  if (!authorized(req)) {
+    sendJson(res, 401, { error: 'Missing or wrong ingest token' });
+    return false;
+  }
+  return true;
+}
+
 async function readBody(req) {
   const chunks = [];
   let size = 0;
@@ -125,11 +138,11 @@ const server = createServer(async (req, res) => {
     const mode = url.searchParams.get('mode') === 'sim' ? 'sim' : 'live';
     if (path === '/api/condense/ingest' && req.method === 'POST') return await handleIngest(req, res);
     if (path === '/api/sim/ingest' && req.method === 'POST') {
-      if (!isLocal(req)) return sendJson(res, 403, { error: 'Simulation input is only accepted from this machine' });
+      if (!allowSimRequest(req, res)) return;
       return await handleIngest(req, res, sim, 'simulation');
     }
     if (path === '/api/sim/reset' && req.method === 'POST') {
-      if (!isLocal(req)) return sendJson(res, 403, { error: 'Simulation reset is only accepted from this machine' });
+      if (!allowSimRequest(req, res)) return;
       sim = createStore();
       const snap = `data: ${JSON.stringify(sim.snapshot())}\n\n`;
       for (const c of clients) if (c.mode === 'sim') c.res.write(snap);

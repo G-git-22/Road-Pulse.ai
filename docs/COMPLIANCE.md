@@ -9,13 +9,13 @@ Status as of 2026-11-29. Items marked **TODO** need the team.
 | ≤ 10 connectors | Done: 6 (simulator, 4 transforms, team webhook connector) |
 | Synthetic or licensed data | Done: Condense simulator data; generated scenarios are labelled `SIMULATION` |
 | No secrets in source | Done: `.env` is git-ignored; `.env.example` has no values. **Check before pushing:** `git status` must not list `.env` or `.mcp.json` |
-| Public GitHub repository | **TODO**: this folder is not yet a git repository |
-| Final commit SHA | **TODO**: after pushing |
+| Public GitHub repository | Done: https://github.com/G-git-22/Road-Pulse.ai |
+| Final commit SHA | See latest commit on `main` (`git log -1` on `https://github.com/G-git-22/Road-Pulse.ai`) |
 | README, architecture, reproduction steps | Done: `README.md`, `docs/ARCHITECTURE.md` |
 | Technical write-up | Partly: architecture and test evidence in `docs/`; a narrative write-up is **TODO** if the rulebook requires one |
 | Demo video ≤ 5 minutes | **TODO**: script in `docs/DEMO.md` |
 | Third-party code and assets | Disclose: React, Vite, Leaflet, kafkajs, Inter font (OFL), OpenStreetMap tiles (ODbL attribution shown), confluent-kafka, pydantic, h3 |
-| AI assistance disclosure | **TODO**: state that Claude (Anthropic) was used to write code and documentation |
-| License | **TODO**: choose one (for example MIT) and add `LICENSE` |
+| AI assistance disclosure | Done: AI coding assistants (Claude / Anthropic and Antigravity / Google DeepMind) were used to help author code, cloud connector updates, and documentation |
+| License | Done: MIT License (see `LICENSE`) |
 
 The rulebook itself was not available to me; confirm each line against it.

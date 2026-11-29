@@ -10,7 +10,7 @@
 | RoadPulse CTF2 Vehicle Driver Intel | Deployment, `RP_STAGE=intelligence` | Anomalies, risk, driver state, attribution |
 | RoadPulse CTF3 Collective Road Intel | Deployment, `RP_STAGE=collective` | Multi-vehicle episodes |
 | RoadPulse CTF4 Preventive Advisory | Deployment, `RP_STAGE=advisory` | Safety Relay advisories |
-| RoadPulse Webhook | Team connector (`runtheproject` 1.0.2) | Forwards output topics over HTTP |
+| RoadPulse Webhook | Team connector (`runtheproject` 2.0.0) | Forwards output topics in batched HTTP POSTs & runs cloud scenarios A–H |
 
 6 connectors in total (limit 10). Topics (8 of 10): `crash-tester_driver-behavior-safety` and `crash-tester_roadpulse-{validated,enriched,driver-risks,risk-episodes,advisories,dlq,state}`. All topics: 2 partitions, RF 1, 30-minute retention (sandbox defaults).
 
