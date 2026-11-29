@@ -208,6 +208,15 @@ test('authorized and allowSimRequest enforce INGEST_TOKEN on remote requests (40
   // Local simulation always allowed even without INGEST_TOKEN
   assert.equal(allowSimRequest(localReq, {}, sendJson, {}), true);
 
+  // Proxied loopback request (e.g., behind Render reverse proxy) is treated as remote
+  const proxiedReq = { socket: { remoteAddress: '127.0.0.1' }, headers: { 'x-forwarded-for': '203.0.113.10' } };
+  const resProxied403 = {};
+  assert.equal(allowSimRequest(proxiedReq, resProxied403, sendJson, {}), false);
+  assert.equal(resProxied403.code, 403);
+  const resProxied401 = {};
+  assert.equal(allowSimRequest(proxiedReq, resProxied401, sendJson, { INGEST_TOKEN: 'tok-99' }), false);
+  assert.equal(resProxied401.code, 401);
+
   // Remote simulation without INGEST_TOKEN configured -> 403
   const res403 = {};
   assert.equal(allowSimRequest(remoteNoAuth, res403, sendJson, {}), false);

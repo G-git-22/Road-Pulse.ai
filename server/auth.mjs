@@ -1,5 +1,8 @@
 // Request authorization helpers for Condense webhook and remote simulation ingest.
-export const isLocal = (req) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req?.socket?.remoteAddress);
+export const isLocal = (req) =>
+  !req?.headers?.['x-forwarded-for'] &&
+  !req?.headers?.forwarded &&
+  ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req?.socket?.remoteAddress);
 
 export function authorized(req, env = process.env) {
   const token = env.INGEST_TOKEN;
