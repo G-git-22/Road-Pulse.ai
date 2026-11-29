@@ -510,15 +510,21 @@ export function createStore(nowFn = Date.now) {
   }
 
   function importState(saved) {
-    if (!saved || saved.version !== 1) return false;
-    for (const [k, v] of saved.vehicles || []) if (!vehicles.has(k)) vehicles.set(k, v);
-    for (const [k, v] of saved.history || []) if (!history.has(k)) history.set(k, v);
-    for (const [k, v] of saved.events || []) if (!events.has(k)) events.set(k, v);
-    for (const [k, v] of saved.driverOpen || []) if (!driverOpen.has(k)) driverOpen.set(k, v);
-    for (const [k, v] of saved.episodes || []) if (!episodes.has(k)) episodes.set(k, v);
-    for (const [k, v] of saved.advisories || []) if (!advisories.has(k)) advisories.set(k, v);
-    for (const [k, v] of saved.dlq || []) if (!dlq.has(k)) dlq.set(k, v);
-    for (const [k, v] of saved.seenIds || []) if (!seenIds.has(k)) seenIds.set(k, v);
+    if (!saved || typeof saved !== 'object' || saved.version !== 1) return false;
+    const loadMap = (target, entries) => {
+      if (!Array.isArray(entries)) return;
+      for (const item of entries) {
+        if (Array.isArray(item) && item.length === 2 && !target.has(item[0])) target.set(item[0], item[1]);
+      }
+    };
+    loadMap(vehicles, saved.vehicles);
+    loadMap(history, saved.history);
+    loadMap(events, saved.events);
+    loadMap(driverOpen, saved.driverOpen);
+    loadMap(episodes, saved.episodes);
+    loadMap(advisories, saved.advisories);
+    loadMap(dlq, saved.dlq);
+    loadMap(seenIds, saved.seenIds);
     return true;
   }
 

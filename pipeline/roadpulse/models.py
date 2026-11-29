@@ -7,13 +7,13 @@ Number = StrictFloat | StrictInt
 
 
 class Location(BaseModel):
-    model_config = ConfigDict(extra='allow')
+    model_config = ConfigDict(extra='allow', allow_inf_nan=False)
     latitude: Number = Field(ge=-90, le=90)
     longitude: Number = Field(ge=-180, le=180)
 
 
 class DriverMonitoring(BaseModel):
-    model_config = ConfigDict(extra='allow')
+    model_config = ConfigDict(extra='allow', allow_inf_nan=False)
     eyes_closed: StrictBool
     blink_duration_ms: Number = Field(ge=0)
     head_pose_yaw_deg: Number = Field(ge=-180, le=180)
@@ -23,7 +23,7 @@ class DriverMonitoring(BaseModel):
 
 
 class Telemetry(BaseModel):
-    model_config = ConfigDict(extra='allow')
+    model_config = ConfigDict(extra='allow', allow_inf_nan=False)
     schema_version: Literal['1.0']
     event_type: Literal['driver_telemetry']
     asset_id: StrictStr = Field(min_length=1)

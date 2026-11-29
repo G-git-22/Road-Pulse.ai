@@ -190,6 +190,13 @@ test('atomic STATE_FILE persistence restores state across restarts without dupli
     // Re-delivering the same event after restart is deduplicated
     s2.ingest(env, 'webhook');
     assert.equal(s2.snapshot().feed.duplicates, 1);
+
+    // Corrupted JSON or malformed version-1 entries fail safely without throwing
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(file, '{corrupt', 'utf8');
+    assert.equal(await loadStateFile(file, createStore()), false);
+    await writeFile(file, JSON.stringify({ version: 1, vehicles: 'not-an-array' }), 'utf8');
+    assert.equal(await loadStateFile(file, createStore()), true);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
